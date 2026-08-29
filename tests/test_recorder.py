@@ -66,7 +66,8 @@ class FakeMediaRecorder:
     def stop(self) -> None:
         if self.stop_error is not None:
             raise self.stop_error
-        self.onstop()
+        if callable(self.onstop):
+            self.onstop()
 
     def data(self, blob: Any) -> None:
         self.ondataavailable(SimpleNamespace(data=blob))
@@ -418,3 +419,23 @@ def test_close_preview_resets_video_and_close_revokes_url_and_detaches_buttons()
     document.nodes["record-btn"].dispatch("click")
     assert recorder.state is RecorderState.IDLE
     assert urls.revoked == ["blob:clip-1"]
+
+
+def test_close_during_recording_detaches_native_callbacks_and_stops_stream() -> None:
+    recorder, document, timers, *_rest = make_recorder()
+    framing: list[bool] = []
+    recorder.set_framing = framing.append
+    active = roll(recorder, timers)
+
+    recorder.close()
+    recorder.close()
+
+    assert recorder.state is RecorderState.IDLE
+    assert recorder._recorder is None
+    assert active.ondataavailable is None
+    assert active.onstop is None
+    assert active.stream.track.stopped
+    assert framing == [True, False]
+    assert document.nodes["countdown"].hidden
+    assert not document.nodes["record-btn"].classList.contains("recording")
+    assert timers.cleared_intervals

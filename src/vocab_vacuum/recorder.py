@@ -104,6 +104,7 @@ class Recorder:
         self._started_at = 0.0
         self._timers: list[Any] = []
         self._tick: Any = None
+        self._closed = False
 
         self._bind_ui()
 
@@ -351,14 +352,41 @@ class Recorder:
         return self.state in (RecorderState.COUNTDOWN, RecorderState.RECORDING)
 
     def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        was_framing = self.framing
+        had_preview = self._url is not None
         self._clear_timers()
+        if self._recorder is not None:
+            self._recorder.ondataavailable = None
+            self._recorder.onstop = None
+            with suppress(Exception):
+                self._recorder.stop()
+            self._recorder = None
         if self._stream is not None:
             for track in self._stream.getTracks():
                 track.stop()
             self._stream = None
+        self._chunks.clear()
         if self._url is not None:
             self._url_api.revokeObjectURL(self._url)
             self._url = None
+        self._blob = None
+        if had_preview:
+            self._preview_video.pause()
+            self._preview_video.removeAttribute("src")
+            self._preview_video.load()
+        self._preview.hidden = True
+        self._countdown.hidden = True
+        self._button.classList.remove("recording")
+        _delete_attribute(self._button.dataset, "remaining")
+        if was_framing and self.set_framing is not None:
+            self.set_framing(False)
+        self.state = RecorderState.IDLE
+        self.on_state = None
+        self.set_framing = None
+        self.on_message = None
         self._dom.close()
 
 
