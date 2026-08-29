@@ -3,7 +3,22 @@ dist
 .DS_Store
 .wrangler
 
+# Python development and build products.
+.venv
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+*.egg-info/
+*.whl
+
 # Vendored at install time by scripts/vendor-assets.mjs — 11 MB of wasm and a
 # 7 MB model do not belong in git.
 public/wasm
 public/models
+public/pyodide
+public/vision
