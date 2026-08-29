@@ -9,6 +9,7 @@ import pytest
 
 from vocab_vacuum.build import (
     MEDIAPIPE_MEMBERS,
+    PYODIDE_FILES,
     VendorPaths,
     _download,
     _extract_mediapipe,
@@ -99,13 +100,23 @@ def test_loader_defers_python_until_click_and_registers_required_bridge() -> Non
     assert "vocab_vacuum-1.0.0-py3-none-any.whl" in source
 
 
+def test_pyodide_manifest_contains_every_local_bootstrap_file() -> None:
+    assert set(PYODIDE_FILES) == {
+        "pyodide.mjs",
+        "pyodide.asm.mjs",
+        "pyodide.asm.wasm",
+        "python_stdlib.zip",
+        "pyodide-lock.json",
+    }
+
+
 def fake_vendor(root: Path) -> VendorPaths:
     pyodide = root / "vendor" / "pyodide"
     vision = root / "vendor" / "vision"
     model = root / "vendor" / "model.task"
     pyodide.mkdir(parents=True)
     (vision / "wasm").mkdir(parents=True)
-    for name in ("pyodide.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"):
+    for name in PYODIDE_FILES:
         (pyodide / name).write_bytes(name.encode())
     for name in MEDIAPIPE_MEMBERS:
         path = vision / name
@@ -136,6 +147,7 @@ def test_build_site_composes_relocatable_static_output(tmp_path: Path) -> None:
     assert (output / "loader.js").is_file()
     assert (output / "vocab_vacuum-1.0.0-py3-none-any.whl").read_bytes() == b"wheel"
     assert (output / "pyodide" / "pyodide.asm.wasm").is_file()
+    assert (output / "pyodide" / "pyodide.asm.mjs").is_file()
     assert (output / "wasm" / "vision_wasm_internal.wasm").is_file()
     assert (output / "vision" / "vision_bundle.mjs").is_file()
     assert (output / "vision" / "vision_bundle_mjs.js.map").is_file()

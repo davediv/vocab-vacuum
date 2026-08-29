@@ -52,7 +52,7 @@ uv run vocab-vacuum build
 wrangler deploy
 ```
 
-The production build currently contains 18 files and is about 56 MB uncompressed. It includes all
+The production build currently contains 19 files and is about 57 MB uncompressed. It includes all
 MediaPipe WASM variants so the runtime can select the compatible one; a browser loads only the
 variant it needs. The largest individual asset is roughly 11 MB.
 
