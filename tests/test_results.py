@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from tests.dom_fakes import FakeDocument
-from tests.test_dom import FakeProxy
+from tests.dom_fakes import FakeDocument, FakeProxy
 from vocab_vacuum.browser import ProxyPool
 from vocab_vacuum.deck import WordEntry
 from vocab_vacuum.results import Results, RoundSummary

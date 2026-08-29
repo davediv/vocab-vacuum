@@ -29,6 +29,11 @@ class DomBindings:
     def create(self, kind: str) -> Any:
         return self.document.createElement(kind)
 
+    def keep(self, callback: Callable[..., Any]) -> Any:
+        """Keep a non-event callback alive, such as a browser timer."""
+
+        return self._proxies.keep(callback)
+
     def listen(self, node: Any, event: str, callback: Callable[..., Any]) -> Any:
         proxy = self._proxies.keep(callback)
         node.addEventListener(event, proxy)

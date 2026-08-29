@@ -6,6 +6,18 @@ from types import SimpleNamespace
 from typing import Any
 
 
+class FakeProxy:
+    def __init__(self, callback: Any) -> None:
+        self.callback = callback
+        self.destroyed = False
+
+    def __call__(self, *args: object) -> Any:
+        return self.callback(*args)
+
+    def destroy(self) -> None:
+        self.destroyed = True
+
+
 class FakeClassList:
     def __init__(self, owner: FakeElement) -> None:
         self._owner = owner
@@ -41,7 +53,7 @@ class FakeElement:
     def __init__(self, tag: str = "div", identifier: str = "") -> None:
         self.tag = tag
         self.id = identifier
-        self.hidden = False
+        self.hidden: bool = False
         self._text_content = ""
         self._class_name = ""
         self.classList = FakeClassList(self)
@@ -51,7 +63,7 @@ class FakeElement:
         self.listeners: dict[str, list[Any]] = {}
         self.parentElement: FakeElement | None = None
         self.scrollTop = 0
-        self.checked = False
+        self.checked: bool = False
         self.value = ""
         self.offsetWidth = 100
         self.href = ""
