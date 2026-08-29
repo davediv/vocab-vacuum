@@ -122,6 +122,10 @@ class PerformanceConfig:
     degrade_hold_ms: int = 2000
     budget_ms: float = 16.6
     history: int = 120
+    pixel_ratio_cap: float = 2.0
+    pixel_ratio_cap_low: float = 1.25
+    pixel_budget: int = 1920 * 1080
+    pixel_budget_low: int = 1280 * 720
 
 
 @dataclass(frozen=True)

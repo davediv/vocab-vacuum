@@ -11,7 +11,7 @@ from urllib.parse import parse_qs
 
 from .browser import ProxyPool, fetch_json, heap_megabytes, javascript, schedule
 from .camera import start_camera, start_playback, stop_camera
-from .config import FIELD, FIST, RECORD, RGB, ROUND
+from .config import FIELD, FIST, PERF, RECORD, RGB, ROUND
 from .deck import Category, Deck, RoundDeck, WordEntry, load_deck
 from .demo import DemoHand, create_demo_stream
 from .field import EventKind, WellInput, WordField
@@ -629,12 +629,17 @@ class App:
                 RECORD.height_low if low_power else RECORD.height,
             )
         else:
-            cap = 1.25 if self.performance.low_power else 2.0
+            low_power = self.performance.low_power
+            cap = PERF.pixel_ratio_cap_low if low_power else PERF.pixel_ratio_cap
+            pixel_budget = PERF.pixel_budget_low if low_power else PERF.pixel_budget
             ratio = float(getattr(self._window, "devicePixelRatio", 1.0) or 1.0)
             ratio = min(ratio, cap)
+            width = max(1.0, float(self._window.innerWidth))
+            height = max(1.0, float(self._window.innerHeight))
+            ratio = min(ratio, math.sqrt(pixel_budget / (width * height)))
             self.renderer.resize(
-                float(self._window.innerWidth) * ratio,
-                float(self._window.innerHeight) * ratio,
+                width * ratio,
+                height * ratio,
             )
         self.renderer.set_video_aspect(self.video_aspect)
         self.field.set_aspect(self.renderer.screen_aspect)

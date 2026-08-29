@@ -10,7 +10,7 @@ import pytest
 from tests.dom_fakes import FakeDocument, FakeProxy
 from vocab_vacuum.app import RESULTS_SETTLE_SECONDS, App, Phase
 from vocab_vacuum.browser import ProxyPool
-from vocab_vacuum.config import FIELD, RECORD, RGB, ROUND
+from vocab_vacuum.config import FIELD, PERF, RECORD, RGB, ROUND
 from vocab_vacuum.deck import Category, Deck, WordEntry
 from vocab_vacuum.field import EventKind
 from vocab_vacuum.gestures import Well
@@ -904,6 +904,24 @@ def test_canvas_sizing_keyboard_and_low_power_governor_paths() -> None:
     assert bundle.shell.low_power_toggles[-1]
     assert renderer.low_power[-1]
     assert bundle.shell.toasts[-1][1]
+
+
+def test_canvas_sizing_caps_large_hidpi_viewports_by_pixel_budget() -> None:
+    app, bundle = make_app()
+    bundle.window.innerWidth = 1024
+    bundle.window.innerHeight = 1366
+    boot(app)
+    renderer = bundle.renderers[0]
+
+    high_width, high_height = renderer.resizes[-1]
+    assert high_width * high_height == pytest.approx(PERF.pixel_budget)
+    assert high_width < bundle.window.innerWidth * PERF.pixel_ratio_cap
+
+    bundle.performance.set_low_power(True)
+    app._apply_canvas_size()
+    low_width, low_height = renderer.resizes[-1]
+    assert low_width * low_height == pytest.approx(PERF.pixel_budget_low)
+    assert low_width < bundle.window.innerWidth * PERF.pixel_ratio_cap_low
 
 
 def test_render_loop_uploads_new_video_updates_metrics_and_throttles_low_power() -> None:
