@@ -85,6 +85,29 @@ def test_program_caches_locations_and_sets_all_uniform_shapes() -> None:
     assert len([call for call in fake.calls if call[0] == "deleteProgram"]) == 1
 
 
+def test_program_skips_unchanged_uniform_values() -> None:
+    fake = FakeGL()
+    program = Program(fake, "vertex", "fragment", "cached")
+
+    for _ in range(2):
+        program.integer("uCount", 2)
+        program.scalar("uAlpha", 0.5)
+        program.vector2("uPoint", 1.0, 2.0)
+        program.vector3("uColor", 0.1, 0.2, 0.3)
+        program.texture("uImage", 3, "texture")
+
+    program.integer("uCount", 3)
+    program.scalar("uAlpha", 0.6)
+    program.vector2("uPoint", 2.0, 3.0)
+    program.vector3("uColor", 0.2, 0.3, 0.4)
+
+    assert len([call for call in fake.calls if call[0] == "uniform1i"]) == 3
+    assert len([call for call in fake.calls if call[0] == "uniform1f"]) == 2
+    assert len([call for call in fake.calls if call[0] == "uniform2f"]) == 2
+    assert len([call for call in fake.calls if call[0] == "uniform3f"]) == 2
+    assert len([call for call in fake.calls if call[0] == "bindTexture"]) == 2
+
+
 def test_texture_uses_defaults_and_unbinds() -> None:
     fake = FakeGL()
 

@@ -115,6 +115,7 @@ class Program:
                 gl.deleteShader(fragment)
         self.handle = handle
         self._locations: dict[str, Any] = {}
+        self._uniform_values: dict[tuple[str, str], object] = {}
 
     def close(self) -> None:
         if self.handle is None:
@@ -122,6 +123,7 @@ class Program:
         self._gl.deleteProgram(self.handle)
         self.handle = None
         self._locations.clear()
+        self._uniform_values.clear()
 
     def use(self) -> Program:
         self._gl.useProgram(self.handle)
@@ -133,18 +135,26 @@ class Program:
         return self._locations[name]
 
     def integer(self, name: str, value: int) -> Program:
+        if not self._uniform_changed("integer", name, value):
+            return self
         self._gl.uniform1i(self.location(name), value)
         return self
 
     def scalar(self, name: str, value: float) -> Program:
+        if not self._uniform_changed("scalar", name, value):
+            return self
         self._gl.uniform1f(self.location(name), value)
         return self
 
     def vector2(self, name: str, x: float, y: float) -> Program:
+        if not self._uniform_changed("vector2", name, (x, y)):
+            return self
         self._gl.uniform2f(self.location(name), x, y)
         return self
 
     def vector3(self, name: str, x: float, y: float, z: float) -> Program:
+        if not self._uniform_changed("vector3", name, (x, y, z)):
+            return self
         self._gl.uniform3f(self.location(name), x, y, z)
         return self
 
@@ -156,8 +166,14 @@ class Program:
         gl = self._gl
         gl.activeTexture(gl.TEXTURE0 + unit)
         gl.bindTexture(gl.TEXTURE_2D, texture)
-        gl.uniform1i(self.location(name), unit)
-        return self
+        return self.integer(name, unit)
+
+    def _uniform_changed(self, shape: str, name: str, value: object) -> bool:
+        key = (shape, name)
+        if self._uniform_values.get(key) == value:
+            return False
+        self._uniform_values[key] = value
+        return True
 
 
 @dataclass(frozen=True)
