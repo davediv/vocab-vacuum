@@ -1,5 +1,6 @@
 node_modules
 dist
+.vendor/
 .DS_Store
 .wrangler
 
@@ -16,8 +17,8 @@ build/
 *.egg-info/
 *.whl
 
-# Vendored at install time by scripts/vendor-assets.mjs — 11 MB of wasm and a
-# 7 MB model do not belong in git.
+# Legacy and generated browser runtimes do not belong in git. The Python build
+# keeps verified downloads in .vendor/ and copies only the pinned files to dist/.
 public/wasm
 public/models
 public/pyodide

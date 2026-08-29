@@ -1,30 +1,29 @@
-# Cache policy. Copied into dist/ by Vite and read by Cloudflare's static asset
-# server; it never reaches the browser as a file.
+# Cache policy. Copied into dist/ by the Python builder and read by Cloudflare's
+# static asset server; it never reaches the browser as a file.
 #
-# The default for static assets is one hour. That is badly wrong for this app in
-# both directions: a returning student would re-download 18 MB of wasm and model
-# every hour on camp wifi, and a fresh deploy would take an hour to reach anyone.
-# So the two kinds of file are given opposite treatment.
+# A returning student should not repeatedly download the Python, MediaPipe, and
+# model runtimes. Application entry files, however, must revalidate after every
+# deployment because they retain stable names.
 
-# Vite content-hashes these, so the filename changes whenever the bytes do.
-# Nothing here can ever go stale — cache it for a year.
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
-
-# The MediaPipe runtime and the hand model. 18 MB on first load, and the single
-# biggest thing standing between a student and a working camera on shared wifi.
-#
-# Deliberately NOT immutable: these filenames are stable across MediaPipe
-# versions, so an upgrade would reuse them. Thirty days of no revalidation, and
-# a reload can still pick up a new build.
+# The version-pinned browser runtimes and hand model. These paths are regenerated
+# only when their locked versions and checksums change.
+/pyodide/*
+  Cache-Control: public, max-age=2592000
+/vision/*
+  Cache-Control: public, max-age=2592000
 /wasm/*
   Cache-Control: public, max-age=2592000
 /models/*
   Cache-Control: public, max-age=2592000
 
-# The entry point must never be cached, or a deploy would not reach anyone
-# holding a stale copy. It is 8 KB; revalidating it every load costs nothing,
-# and it is what points at the year-cached hashed bundles above.
+# Python application code and browser entry files have stable names and must
+# revalidate so that each deployment reaches existing clients immediately.
+/*.whl
+  Cache-Control: public, max-age=0, must-revalidate
+/loader.js
+  Cache-Control: public, max-age=0, must-revalidate
+/styles.css
+  Cache-Control: public, max-age=0, must-revalidate
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
 /
