@@ -30,6 +30,8 @@ RESULTS_SETTLE_SECONDS = 0.4
 LOW_POWER_FRAME_MS = 32.4
 MAX_FRAME_SECONDS = 0.05
 WELL_ALPHA_EPSILON = 0.003
+RESULTS_PAUSE_REASON = "results"
+PREVIEW_PAUSE_REASON = "preview"
 
 
 class Phase(IntEnum):
@@ -134,6 +136,8 @@ class App:
         self._frame_handle: Any = None
         self._loop_proxy: Any = None
         self._window_listeners: list[tuple[str, Any]] = []
+        self._live_work_paused = False
+        self._pause_reasons: set[str] = set()
         self._layout_callback = self._layout
         self._well_input = WellInput()
 
@@ -206,6 +210,7 @@ class App:
             self.recorder = self._recorder_factory(self.canvas)
             self.recorder.set_framing = self._set_framing
             self.recorder.on_message = lambda message: self.shell.toast(message, True)
+            self.recorder.on_state = self._on_recorder_state
             self._apply_canvas_size()
 
             self.shell.show_loading("Loading words")
@@ -229,13 +234,13 @@ class App:
             self._start_round(self.deck.pick_category(self.rng, None))
 
             self.tracker.on_detect = self._on_detect
-            self.tracker.start(self.video)
             self._install_window_callbacks()
 
             self.shell.hide_loading()
             if self.demo_mode:
                 self.shell.toast("Demo mode — scripted hand, no camera.")
             self.running = True
+            self.tracker.start(self.video)
             self._schedule_frame()
         except Exception as error:
             self._close_runtime_resources()
@@ -336,6 +341,7 @@ class App:
         self.shell.set_score(0, best)
         self.shell.set_time(float(ROUND.seconds), float(ROUND.seconds))
         self.shell.set_ready(ROUND.ready_seconds)
+        self._resume_live_work(RESULTS_PAUSE_REASON)
 
     def _replay(self, switch_category: bool) -> None:
         if self.over_for < RESULTS_SETTLE_SECONDS or self.deck is None:
@@ -402,12 +408,52 @@ class App:
             self._window_listeners.append((event, callback))
 
     def _schedule_frame(self) -> None:
-        if self.running and self._loop_proxy is not None:
+        if (
+            self.running
+            and not self._live_work_paused
+            and self._loop_proxy is not None
+            and self._frame_handle is None
+        ):
             self._frame_handle = self._request_frame(self._loop_proxy)
+
+    def _on_recorder_state(self, state: RecorderState) -> None:
+        if state is RecorderState.PREVIEW:
+            self._suspend_live_work(PREVIEW_PAUSE_REASON)
+        else:
+            self._resume_live_work(PREVIEW_PAUSE_REASON)
+
+    def _suspend_live_work(self, reason: str) -> None:
+        self._pause_reasons.add(reason)
+        self._sync_live_work()
+
+    def _resume_live_work(self, reason: str) -> None:
+        self._pause_reasons.discard(reason)
+        self._sync_live_work()
+
+    def _sync_live_work(self) -> None:
+        recording = self.recorder is not None and self.recorder.state in (
+            RecorderState.COUNTDOWN,
+            RecorderState.RECORDING,
+        )
+        should_pause = bool(self._pause_reasons) and not recording
+        if should_pause == self._live_work_paused:
+            return
+        self._live_work_paused = should_pause
+        if should_pause:
+            if self._frame_handle is not None:
+                self._cancel_frame(self._frame_handle)
+                self._frame_handle = None
+            if self.running:
+                self.tracker.stop()
+            return
+        if self.running:
+            self.performance.resume_at(self._clock())
+            self.tracker.start(self.video)
+            self._schedule_frame()
 
     def _loop(self, now_ms: float, *_args: object) -> None:
         self._frame_handle = None
-        if not self.running:
+        if not self.running or self._live_work_paused:
             return
         self._schedule_frame()
 
@@ -552,7 +598,10 @@ class App:
                 self.time_left = 0.0
                 self._finish_round()
             return
+        before = self.over_for
         self.over_for += elapsed
+        if before < RESULTS_SETTLE_SECONDS <= self.over_for:
+            self._suspend_live_work(RESULTS_PAUSE_REASON)
 
     def _update_hint(self, hand_present: bool) -> None:
         if self.results.visible:

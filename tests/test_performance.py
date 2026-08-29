@@ -32,6 +32,15 @@ def test_frame_gap_is_clamped_after_a_stalled_tab() -> None:
     assert frame(performance, 5000.0) == pytest.approx(200.0)
 
 
+def test_resume_excludes_an_intentional_pause_from_frame_time() -> None:
+    performance = Performance()
+    frame(performance, 100.0)
+
+    performance.resume_at(5000.0)
+
+    assert frame(performance, 5004.0) == pytest.approx(4.0)
+
+
 def test_fps_comes_from_the_rolling_wall_average() -> None:
     performance = Performance()
     now = 0.0

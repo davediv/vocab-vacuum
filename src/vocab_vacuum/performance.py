@@ -47,6 +47,11 @@ class Performance:
         self._work.push(self.render_ms)
         self._governor(self.frame_ms)
 
+    def resume_at(self, now: float) -> None:
+        """Exclude time spent intentionally paused from the next frame."""
+
+        self._last_frame = now
+
     def _governor(self, elapsed: float) -> None:
         if self.low_power or not self._wall.full:
             return

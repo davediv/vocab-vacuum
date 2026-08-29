@@ -222,6 +222,7 @@ class FakePerformance:
         self.detect_hz = 0.0
         self.frames: list[float] = []
         self.ends: list[float] = []
+        self.resumes: list[float] = []
 
     def set_low_power(self, enabled: bool) -> None:
         self.low_power = enabled
@@ -232,6 +233,9 @@ class FakePerformance:
 
     def end_frame(self, now: float) -> None:
         self.ends.append(now)
+
+    def resume_at(self, now: float) -> None:
+        self.resumes.append(now)
 
 
 class FakeHud:
@@ -273,6 +277,8 @@ class FakeTracker:
         self.aspects: list[float] = []
         self.loaded: list[str] = []
         self.started: list[Any] = []
+        self.stops = 0
+        self.running = False
         self.predicted: list[float] = []
         self.closed = False
 
@@ -284,12 +290,22 @@ class FakeTracker:
         self.loaded.append("loaded")
 
     def start(self, video: Any) -> None:
+        if self.running:
+            return
+        self.running = True
         self.started.append(video)
+
+    def stop(self) -> None:
+        if not self.running:
+            return
+        self.running = False
+        self.stops += 1
 
     def predict(self, now: float) -> None:
         self.predicted.append(now)
 
     def close(self) -> None:
+        self.running = False
         self.closed = True
 
 
@@ -432,6 +448,7 @@ class FakeRecorder:
         self.state = RecorderState.IDLE
         self.set_framing: Any = None
         self.on_message: Any = None
+        self.on_state: Any = None
         self.framing = False
         self.closed = False
 
@@ -627,6 +644,7 @@ def test_boot_initializes_every_layer_and_custom_deck_query() -> None:
     assert renderer.warmed == 1
     assert renderer.respawns == 1
     assert recorder.set_framing == app._set_framing
+    assert recorder.on_state == app._on_recorder_state
     assert bundle.loader.calls[0]["words_parameter"] == "class-b.json"
     assert bundle.loader.calls[0]["fetch_json"] is not None
     assert bundle.shell.deck_info == "2 words in 2 categories, from Test Deck (built in)."
@@ -767,9 +785,61 @@ def test_clock_waits_for_hand_finishes_round_and_delays_replay() -> None:
     app._replay(False)
     assert app.round is current_round
     app._tick_clock(RESULTS_SETTLE_SECONDS, True, False)
+    assert bundle.tracker.stops == 1
+    assert not bundle.tracker.running
+    assert app._frame_handle is None
     app._replay(False)
     assert phase_of(app) is Phase.READY
     assert app.round is not current_round
+    assert bundle.tracker.running
+    assert bundle.tracker.started == [bundle.video, bundle.video]
+    assert bundle.performance.resumes == [105.0]
+    assert app._frame_handle is not None
+
+
+def test_recording_preview_stops_hidden_live_work_until_closed() -> None:
+    app, bundle = make_app()
+    boot(app)
+    recorder = bundle.recorders[0]
+    renderer = bundle.renderers[0]
+
+    recorder.state = RecorderState.PREVIEW
+    recorder.on_state(RecorderState.PREVIEW)
+
+    assert bundle.tracker.stops == 1
+    assert not bundle.tracker.running
+    assert app._frame_handle is None
+    app._loop(100.0)
+    assert renderer.frames == []
+
+    recorder.state = RecorderState.IDLE
+    recorder.on_state(RecorderState.IDLE)
+
+    assert bundle.tracker.running
+    assert bundle.tracker.started == [bundle.video, bundle.video]
+    assert bundle.performance.resumes == [105.0]
+    assert app._frame_handle is not None
+
+
+def test_results_keep_live_work_running_until_an_active_recording_finishes() -> None:
+    app, bundle = make_app()
+    boot(app)
+    recorder = bundle.recorders[0]
+    recorder.state = RecorderState.RECORDING
+    app._finish_round()
+
+    app._tick_clock(RESULTS_SETTLE_SECONDS, True, False)
+
+    assert bundle.tracker.running
+    assert bundle.tracker.stops == 0
+    assert app._frame_handle is not None
+
+    recorder.state = RecorderState.PREVIEW
+    recorder.on_state(RecorderState.PREVIEW)
+
+    assert bundle.tracker.stops == 1
+    assert not bundle.tracker.running
+    assert app._frame_handle is None
 
 
 def test_step_maps_hand_to_analog_well_and_pauses_field_and_clock_for_preview() -> None:
