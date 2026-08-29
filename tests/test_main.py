@@ -4,7 +4,7 @@ from typing import Any
 
 from tests.dom_fakes import FakeDocument, FakeProxy
 from vocab_vacuum.browser import ProxyPool
-from vocab_vacuum.main import CAMERA_UNAVAILABLE, fail, main
+from vocab_vacuum.main import CAMERA_UNAVAILABLE, fail, main, start
 
 
 class FakeMediaDevices:
@@ -154,6 +154,25 @@ def test_main_can_autostart_after_loader_consumes_first_click() -> None:
 
     assert runtime is not None
     assert app.presented == 0
+    assert app.started == 1
+    runtime.close()
+
+
+def test_start_dispatches_consent_to_an_initialized_runtime() -> None:
+    app = FakeApp()
+    runtime = main(
+        navigator=FakeNavigator(),
+        document=document(),
+        window=FakeWindow(),
+        console=FakeConsole(),
+        app_factory=lambda: app,  # type: ignore[arg-type, return-value]
+        proxy_pool=ProxyPool(FakeProxy),
+    )
+
+    start()
+
+    assert runtime is not None
+    assert app.presented == 1
     assert app.started == 1
     runtime.close()
 

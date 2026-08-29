@@ -87,7 +87,7 @@ def test_mediapipe_extraction_selects_only_locked_runtime_members(tmp_path: Path
     assert not (destination / "unrelated.txt").exists()
 
 
-def test_loader_defers_python_until_click_and_registers_required_bridge() -> None:
+def test_loader_warms_python_without_starting_camera_and_registers_required_bridge() -> None:
     source = loader_source("vocab_vacuum-1.0.0-py3-none-any.whl")
 
     assert 'import(assetUrl("pyodide/pyodide.mjs"))' in source
@@ -95,7 +95,11 @@ def test_loader_defers_python_until_click_and_registers_required_bridge() -> Non
     assert 'registerJsModule("vocab_vacuum_bridge"' in source
     assert "proxy.getBuffer()" in source
     assert "buffer.release()" in source
-    assert "main(auto_start=True)" in source
+    assert "main(auto_start=False)" in source
+    assert "from vocab_vacuum.main import start\\nstart()" in source
+    assert "requestIdleCallback" in source
+    assert "connection?.saveData" in source
+    assert 'connection.effectiveType !== "4g"' in source
     assert 'startButton.addEventListener("click"' in source
     assert "vocab_vacuum-1.0.0-py3-none-any.whl" in source
 

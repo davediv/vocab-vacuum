@@ -41,6 +41,13 @@ class MainRuntime:
 _runtime: MainRuntime | None = None
 
 
+def start() -> None:
+    """Start the initialized application after the loader receives consent."""
+
+    if _runtime is not None:
+        _runtime.app.start()
+
+
 def main(
     *,
     navigator: Any = None,

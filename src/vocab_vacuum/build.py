@@ -213,7 +213,9 @@ const baseUrl = new URL("./", import.meta.url);
 const assetUrl = (path) => new URL(path.replace(/^\/+/, ""), baseUrl).href;
 const startButton = document.getElementById("start-btn");
 const fatalRetry = document.getElementById("fatal-retry");
-let starting = null;
+let initializing = null;
+let pyodideRuntime = null;
+let startRequested = false;
 
 function showFatal(error) {
   document.getElementById("explainer")?.setAttribute("hidden", "");
@@ -226,17 +228,9 @@ function showFatal(error) {
   console.error(error);
 }
 
-async function startPython() {
-  if (starting) return starting;
-  if (startButton) startButton.disabled = true;
-  const explainer = document.getElementById("explainer");
-  const loading = document.getElementById("loading");
-  const loadingMessage = document.getElementById("loading-msg");
-  if (explainer) explainer.hidden = true;
-  if (loading) loading.hidden = false;
-  if (loadingMessage) loadingMessage.textContent = "Loading Python runtime";
-
-  starting = (async () => {
+async function initializePython() {
+  if (initializing) return initializing;
+  initializing = (async () => {
     const [{ loadPyodide }, vision] = await Promise.all([
       import(assetUrl("pyodide/pyodide.mjs")),
       import(assetUrl("vision/vision_bundle.mjs")),
@@ -253,10 +247,40 @@ async function startPython() {
     });
     await pyodide.loadPackage(assetUrl("__WHEEL__"));
     await pyodide.runPythonAsync(
-      "from vocab_vacuum.main import main\nmain(auto_start=True)"
+      "from vocab_vacuum.main import main\nmain(auto_start=False)"
     );
+    pyodideRuntime = pyodide;
   })();
-  return starting;
+  return initializing;
+}
+
+async function startPython() {
+  if (startRequested) return initializing;
+  startRequested = true;
+  if (startButton) startButton.disabled = true;
+  const explainer = document.getElementById("explainer");
+  const loading = document.getElementById("loading");
+  const loadingMessage = document.getElementById("loading-msg");
+  if (explainer) explainer.hidden = true;
+  if (loading) loading.hidden = false;
+  if (loadingMessage) loadingMessage.textContent = "Loading Python runtime";
+
+  await initializePython();
+  await pyodideRuntime.runPythonAsync(
+    "from vocab_vacuum.main import start\nstart()"
+  );
+}
+
+function warmPythonWhenIdle() {
+  const connection = navigator.connection;
+  if (connection?.saveData) return;
+  if (connection?.effectiveType && connection.effectiveType !== "4g") return;
+  const warm = () => initializePython().catch(showFatal);
+  if ("requestIdleCallback" in window) {
+    window.requestIdleCallback(warm, { timeout: 1200 });
+  } else {
+    window.setTimeout(warm, 250);
+  }
 }
 
 if (new URLSearchParams(window.location.search).has("demo")) {
@@ -267,6 +291,7 @@ if (new URLSearchParams(window.location.search).has("demo")) {
     startPython().catch(showFatal);
   }, { once: true });
 }
+warmPythonWhenIdle();
 fatalRetry?.addEventListener("click", () => window.location.reload());
 """
     return template.replace("__WHEEL__", wheel_name)

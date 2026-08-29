@@ -122,15 +122,16 @@ registered as a Pyodide module for `tracking.py`.
 
 ### Runtime startup
 
-The first click is handled by the generated loader so downloading Pyodide does not occur before the
-user asks to start. It performs these steps:
+On fast connections without Save-Data enabled, the generated loader initializes Pyodide during an
+idle browser turn while the explainer is visible. This moves the largest startup cost before the
+user's click without opening the camera or starting tracking. Slower or metered connections defer
+the runtime download until the click so warmup cannot compete with the page shell.
 
-1. Import the self-hosted Pyodide and MediaPipe modules.
-2. Register the MediaPipe constructors, same-origin asset resolver, and zero-copy buffer helper
-   with Pyodide.
-3. Load the locally built `vocab_vacuum` wheel.
-4. Import and call `vocab_vacuum.main.main()`.
-5. Let Python acquire the camera, initialize WebGL, load the deck and hand model, and start the
+1. Import the self-hosted Pyodide and MediaPipe modules, register the same-origin bridge, load the
+   local wheel, and initialize the Python UI.
+2. Wait for explicit camera consent from the start button.
+3. Let Python acquire the camera while loading the hand runtime in parallel.
+4. Initialize WebGL and the deck, warm every shader behind the loading sheet, and start the
    independent tracking and rendering clocks.
 
 `?demo` starts that sequence automatically and replaces camera tracking with a deterministic
