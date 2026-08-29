@@ -69,6 +69,7 @@ def main(
         fail(CAMERA_UNAVAILABLE, browser_document)
         return None
 
+    app: App | None = None
     try:
         app = app_factory()
         if auto_start:
@@ -82,6 +83,8 @@ def main(
         )
         return _runtime
     except Exception as error:
+        if app is not None:
+            app.destroy()
         browser_console.error(error)
         message = str(getattr(error, "message", "") or error) or "Something went wrong."
         fail(message, browser_document)

@@ -42,9 +42,15 @@ class FakeConsole:
 
 
 class FakeApp:
-    def __init__(self, *, error: Exception | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        error: Exception | None = None,
+        start_error: Exception | None = None,
+    ) -> None:
         if error is not None:
             raise error
+        self.start_error = start_error
         self.presented = 0
         self.started = 0
         self.destroyed = 0
@@ -53,6 +59,8 @@ class FakeApp:
         self.presented += 1
 
     def start(self) -> None:
+        if self.start_error is not None:
+            raise self.start_error
         self.started += 1
 
     def destroy(self) -> None:
@@ -166,3 +174,24 @@ def test_main_surfaces_constructor_errors_without_escaping() -> None:
     assert runtime is None
     assert page.nodes["fatal-msg"].textContent == "bad gpu"
     assert len(console.errors) == 1
+
+
+def test_main_destroys_created_app_when_autostart_fails() -> None:
+    page = document()
+    console = FakeConsole()
+    app = FakeApp(start_error=RuntimeError("no event loop"))
+
+    runtime = main(
+        navigator=FakeNavigator(),
+        document=page,
+        window=FakeWindow(),
+        console=console,
+        app_factory=lambda: app,  # type: ignore[arg-type, return-value]
+        proxy_pool=ProxyPool(FakeProxy),
+        auto_start=True,
+    )
+
+    assert runtime is None
+    assert app.destroyed == 1
+    assert page.nodes["fatal-msg"].textContent == "no event loop"
+    assert console.errors == [app.start_error]
