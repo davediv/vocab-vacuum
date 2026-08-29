@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import math
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
+from contextlib import suppress
 from enum import IntEnum
 from typing import Any
 from urllib.parse import parse_qs
@@ -189,10 +190,14 @@ class App:
         self._booting = True
         self.shell.hide_explainer()
         self.shell.show_loading("Starting demo mode" if self.demo_mode else "Opening the camera")
+        tracker_load: asyncio.Task[None] | None = None
 
         try:
             if self.demo_mode:
                 self.tracker.demo = DemoHand()
+            tracker_load = asyncio.create_task(self.tracker.load(self.shell.show_loading))
+
+            if self.demo_mode:
                 await self._start_demo_video()
             else:
                 info = await self._camera_starter(self.video)
@@ -224,7 +229,7 @@ class App:
                 f"from {self.deck.name} ({self.deck.source})."
             )
 
-            await self.tracker.load(self.shell.show_loading)
+            await tracker_load
             self.shell.show_loading("Baking the letters")
             await self._next_frame()
             self.renderer.warmup()
@@ -243,6 +248,8 @@ class App:
             self.tracker.start(self.video)
             self._schedule_frame()
         except Exception as error:
+            await self._cancel_startup_task(tracker_load)
+            tracker_load = None
             self._close_runtime_resources()
             name = str(getattr(error, "name", ""))
             if name == "NotAllowedError":
@@ -259,7 +266,17 @@ class App:
             self.shell.show_fatal(message)
             self._console.error(error)
         finally:
+            await self._cancel_startup_task(tracker_load)
             self._booting = False
+
+    @staticmethod
+    async def _cancel_startup_task(task: asyncio.Task[None] | None) -> None:
+        if task is None:
+            return
+        if not task.done():
+            task.cancel()
+        with suppress(asyncio.CancelledError, Exception):
+            await task
 
     async def _next_frame(self) -> None:
         if self._next_frame_callback is not None:

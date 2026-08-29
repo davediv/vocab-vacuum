@@ -653,6 +653,64 @@ def test_boot_initializes_every_layer_and_custom_deck_query() -> None:
     assert len(bundle.frames.callbacks) == 1
 
 
+def test_boot_loads_tracking_while_camera_acquisition_is_in_flight() -> None:
+    app, bundle = make_app()
+
+    async def scenario() -> None:
+        camera_started = asyncio.Event()
+        tracking_started = asyncio.Event()
+
+        async def camera_starter(_video: Any) -> Any:
+            camera_started.set()
+            await tracking_started.wait()
+            return SimpleNamespace(width=640, height=480, fps=30, label="camera")
+
+        async def tracker_load(progress: Any) -> None:
+            tracking_started.set()
+            await camera_started.wait()
+            progress("Loading hand model")
+            bundle.tracker.loaded.append("loaded")
+
+        app._camera_starter = camera_starter
+        bundle.tracker.load = tracker_load
+        await asyncio.wait_for(app.boot(), timeout=0.1)
+
+    asyncio.run(scenario())
+
+    assert app.running
+    assert bundle.tracker.loaded == ["loaded"]
+
+
+def test_boot_cancels_inflight_tracking_after_camera_failure() -> None:
+    app, bundle = make_app()
+
+    async def scenario() -> bool:
+        tracking_started = asyncio.Event()
+        never = asyncio.Event()
+        cancelled = False
+
+        async def camera_starter(_video: Any) -> Any:
+            await tracking_started.wait()
+            raise CameraError("NotAllowedError", "permission denied")
+
+        async def tracker_load(_progress: Any) -> None:
+            nonlocal cancelled
+            tracking_started.set()
+            try:
+                await never.wait()
+            finally:
+                cancelled = True
+
+        app._camera_starter = camera_starter
+        bundle.tracker.load = tracker_load
+        await app.boot()
+        return cancelled
+
+    assert asyncio.run(scenario())
+    assert not app.running
+    assert "camera was blocked" in bundle.shell.fatals[0].lower()
+
+
 def test_demo_present_boots_without_camera_and_attaches_scripted_stream() -> None:
     app, bundle = make_app(search="?demo")
 
