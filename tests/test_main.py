@@ -18,8 +18,9 @@ class FakeNavigator:
 
 
 class FakeWindow:
-    def __init__(self) -> None:
+    def __init__(self, search: str = "") -> None:
         self.listeners: dict[str, list[Any]] = {}
+        self.location = type("Location", (), {"search": search})()
 
     def addEventListener(self, event: str, callback: Any) -> None:
         self.listeners.setdefault(event, []).append(callback)
@@ -90,6 +91,24 @@ def test_main_rejects_browsers_without_camera_api() -> None:
     assert page.nodes["fatal-msg"].textContent == CAMERA_UNAVAILABLE
 
 
+def test_main_allows_camera_free_demo_mode() -> None:
+    app = FakeApp()
+
+    runtime = main(
+        navigator=FakeNavigator(False),
+        document=document(),
+        window=FakeWindow("?demo"),
+        console=FakeConsole(),
+        app_factory=lambda: app,  # type: ignore[arg-type, return-value]
+        proxy_pool=ProxyPool(FakeProxy),
+        auto_start=True,
+    )
+
+    assert runtime is not None
+    assert app.started == 1
+    runtime.close()
+
+
 def test_main_presents_app_and_pagehide_destroys_it_once() -> None:
     page = document()
     window = FakeWindow()
@@ -126,7 +145,7 @@ def test_main_can_autostart_after_loader_consumes_first_click() -> None:
     )
 
     assert runtime is not None
-    assert app.presented == 1
+    assert app.presented == 0
     assert app.started == 1
     runtime.close()
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import parse_qs
 
 from .app import App
 from .browser import ProxyPool, javascript
@@ -64,15 +65,16 @@ def main(
 
     media_devices = getattr(browser_navigator, "mediaDevices", None)
     get_user_media = getattr(media_devices, "getUserMedia", None)
-    if not callable(get_user_media):
+    if not _has_query_flag(browser_window, "demo") and not callable(get_user_media):
         fail(CAMERA_UNAVAILABLE, browser_document)
         return None
 
     try:
         app = app_factory()
-        app.present()
         if auto_start:
             app.start()
+        else:
+            app.present()
         _runtime = MainRuntime(
             app,
             browser_window,
@@ -84,6 +86,13 @@ def main(
         message = str(getattr(error, "message", "") or error) or "Something went wrong."
         fail(message, browser_document)
         return None
+
+
+def _has_query_flag(window: Any, flag: str) -> bool:
+    location = getattr(window, "location", None)
+    search = str(getattr(location, "search", ""))
+    query = parse_qs(search.removeprefix("?"), keep_blank_values=True)
+    return flag in query
 
 
 def fail(message: str, document: Any = None) -> None:
