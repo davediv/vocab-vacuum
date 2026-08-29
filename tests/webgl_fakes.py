@@ -220,6 +220,12 @@ class FakeGL:
     def deleteFramebuffer(self, *args: Any) -> None:
         self.calls.append(("deleteFramebuffer", *args))
 
+    def deleteVertexArray(self, *args: Any) -> None:
+        self.calls.append(("deleteVertexArray", *args))
+
+    def deleteBuffer(self, *args: Any) -> None:
+        self.calls.append(("deleteBuffer", *args))
+
     def drawBuffers(self, *args: Any) -> None:
         self.calls.append(("drawBuffers", *args))
 

@@ -58,6 +58,8 @@ def test_shader_compile_error_includes_numbered_source() -> None:
     with pytest.raises(RuntimeError, match=r"2 \| second"):
         Program(fake, "first\nsecond", "fragment", "broken")
 
+    assert len([call for call in fake.calls if call[0] == "deleteShader"]) == 1
+
 
 def test_program_caches_locations_and_sets_all_uniform_shapes() -> None:
     fake = FakeGL()
@@ -77,6 +79,10 @@ def test_program_caches_locations_and_sets_all_uniform_shapes() -> None:
     assert returned is program
     assert fake.uniform_lookups["uValue"] == 1
     assert ("activeTexture", fake.TEXTURE0 + 3) in fake.calls
+
+    program.close()
+    program.close()
+    assert len([call for call in fake.calls if call[0] == "deleteProgram"]) == 1
 
 
 def test_texture_uses_defaults_and_unbinds() -> None:
@@ -120,6 +126,9 @@ def test_incomplete_framebuffer_raises_hex_status() -> None:
     with pytest.raises(RuntimeError, match="0x8cd6"):
         create_framebuffer(fake, ["texture"])
 
+    assert len([call for call in fake.calls if call[0] == "deleteFramebuffer"]) == 1
+    assert fake.calls[-1] == ("bindFramebuffer", fake.FRAMEBUFFER, None)
+
 
 def test_fullscreen_triangle_uploads_once_and_draws(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = FakeGL()
@@ -131,3 +140,8 @@ def test_fullscreen_triangle_uploads_once_and_draws(monkeypatch: pytest.MonkeyPa
     uploads = [call for call in fake.calls if call[0] == "bufferData"]
     assert len(uploads) == 1
     assert fake.calls[-1] == ("drawArrays", fake.TRIANGLES, 0, 3)
+
+    triangle.close()
+    triangle.close()
+    assert len([call for call in fake.calls if call[0] == "deleteVertexArray"]) == 1
+    assert len([call for call in fake.calls if call[0] == "deleteBuffer"]) == 1

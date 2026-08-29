@@ -80,6 +80,20 @@ class Renderer:
         result = context or create_context(canvas)
         self.gl = result.gl
         self.capabilities = result.capabilities
+        self._closed = False
+        self._buffer_views: list[Any] = []
+        try:
+            self._initialize(document, view_factory, array_converter)
+        except Exception:
+            self.close()
+            raise
+
+    def _initialize(
+        self,
+        document: Any,
+        view_factory: Callable[[Any], Any],
+        array_converter: Callable[[object], Any],
+    ) -> None:
         self.view = View()
         self.video = VideoTexture(self.gl)
         self.atlas = GlyphAtlas(self.gl, document)
@@ -99,7 +113,6 @@ class Renderer:
         self.glyph_count = 0
 
         self._view_factory = view_factory
-        self._buffer_views: list[Any] = []
         self._word_state_data = self._keep_view(self.word_state)
         self._glyph_data = self._keep_view(self.glyphs)
         self._matrix_data = self._keep_view(self.view.matrix)
@@ -156,10 +169,14 @@ class Renderer:
     def _build_static_resources(self, array_converter: Callable[[object], Any]) -> None:
         """Allocate resources whose size does not depend on the viewport."""
 
-        corner_buffer = self._build_corner_buffer()
-        self._quad_vertex_array = self._build_quad_vertex_array(corner_buffer)
-        self._particle_vertex_array = self._build_particle_vertex_array(corner_buffer)
-        self._glyph_vertex_array, self._glyph_buffer = self._build_glyph_vertex_array(corner_buffer)
+        self._corner_buffer = self._build_corner_buffer()
+        self._quad_vertex_array = self._build_quad_vertex_array(self._corner_buffer)
+        self._particle_vertex_array, self._particle_uv_buffer = self._build_particle_vertex_array(
+            self._corner_buffer
+        )
+        self._glyph_vertex_array, self._glyph_buffer = self._build_glyph_vertex_array(
+            self._corner_buffer
+        )
         self._spawn_texture = self._build_spawn_texture()
         self._state_texture = create_texture(
             self.gl,
@@ -215,9 +232,61 @@ class Renderer:
         return view.data
 
     def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
         for view in self._buffer_views:
             view.release()
         self._buffer_views.clear()
+
+        for name in (
+            "_particle_sim",
+            "_particle_draw",
+            "_lens",
+            "_words",
+            "_pop_program",
+            "_bloom_down",
+            "_bloom_blur",
+            "_composite_program",
+        ):
+            program = getattr(self, name, None)
+            if program is not None:
+                program.close()
+
+        for component_name in ("_triangle", "video", "atlas"):
+            component = getattr(self, component_name, None)
+            if component is not None:
+                component.close()
+
+        self._delete_list("deleteFramebuffer", "_simulation_framebuffers")
+        self._delete_one("deleteFramebuffer", "_scene_framebuffer")
+        self._delete_list("deleteFramebuffer", "_bloom_framebuffers")
+        self._delete_one("deleteTexture", "_spawn_texture")
+        self._delete_one("deleteTexture", "_state_texture")
+        self._delete_list("deleteTexture", "_position_textures")
+        self._delete_list("deleteTexture", "_velocity_textures")
+        self._delete_one("deleteTexture", "_scene_texture")
+        self._delete_list("deleteTexture", "_bloom_textures")
+        for name in ("_quad_vertex_array", "_particle_vertex_array", "_glyph_vertex_array"):
+            self._delete_one("deleteVertexArray", name)
+        for name in ("_corner_buffer", "_particle_uv_buffer", "_glyph_buffer"):
+            self._delete_one("deleteBuffer", name)
+
+    def _delete_one(self, method: str, attribute: str) -> None:
+        resource = getattr(self, attribute, None)
+        if resource is None:
+            return
+        getattr(self.gl, method)(resource)
+        setattr(self, attribute, None)
+
+    def _delete_list(self, method: str, attribute: str) -> None:
+        resources = getattr(self, attribute, None)
+        if resources is None:
+            return
+        delete = getattr(self.gl, method)
+        for resource in resources:
+            delete(resource)
+        resources.clear()
 
     def _build_corner_buffer(self) -> Any:
         gl = self.gl
@@ -225,10 +294,14 @@ class Renderer:
         if buffer is None:
             msg = "could not create corner buffer"
             raise RuntimeError(msg)
-        gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-        corners = array("f", (-1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0))
-        with self._view_factory(corners) as data:
-            gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
+        try:
+            gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+            corners = array("f", (-1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0))
+            with self._view_factory(corners) as data:
+                gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
+        except Exception:
+            gl.deleteBuffer(buffer)
+            raise
         return buffer
 
     def _build_quad_vertex_array(self, corner_buffer: Any) -> Any:
@@ -237,14 +310,19 @@ class Renderer:
         if vertex_array is None:
             msg = "could not create quad vertex array"
             raise RuntimeError(msg)
-        gl.bindVertexArray(vertex_array)
-        gl.bindBuffer(gl.ARRAY_BUFFER, corner_buffer)
-        gl.enableVertexAttribArray(0)
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, False, 0, 0)
-        gl.bindVertexArray(None)
+        try:
+            gl.bindVertexArray(vertex_array)
+            gl.bindBuffer(gl.ARRAY_BUFFER, corner_buffer)
+            gl.enableVertexAttribArray(0)
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, False, 0, 0)
+        except Exception:
+            gl.deleteVertexArray(vertex_array)
+            raise
+        finally:
+            gl.bindVertexArray(None)
         return vertex_array
 
-    def _build_particle_vertex_array(self, corner_buffer: Any) -> Any:
+    def _build_particle_vertex_array(self, corner_buffer: Any) -> tuple[Any, Any]:
         gl = self.gl
         coordinates = array("f", [0.0]) * (self._max_particles * 2)
         inverse = 1.0 / self._particle_texture_size
@@ -257,38 +335,62 @@ class Renderer:
         vertex_array = gl.createVertexArray()
         uv_buffer = gl.createBuffer()
         if vertex_array is None or uv_buffer is None:
+            if vertex_array is not None:
+                gl.deleteVertexArray(vertex_array)
+            if uv_buffer is not None:
+                gl.deleteBuffer(uv_buffer)
             msg = "could not create particle vertex array"
             raise RuntimeError(msg)
-        gl.bindVertexArray(vertex_array)
-        gl.bindBuffer(gl.ARRAY_BUFFER, corner_buffer)
-        gl.enableVertexAttribArray(0)
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, False, 0, 0)
-        gl.bindBuffer(gl.ARRAY_BUFFER, uv_buffer)
-        with self._view_factory(coordinates) as data:
-            gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
-        gl.enableVertexAttribArray(1)
-        gl.vertexAttribPointer(1, 2, gl.FLOAT, False, 0, 0)
-        gl.vertexAttribDivisor(1, 1)
-        gl.bindVertexArray(None)
-        return vertex_array
+        try:
+            gl.bindVertexArray(vertex_array)
+            gl.bindBuffer(gl.ARRAY_BUFFER, corner_buffer)
+            gl.enableVertexAttribArray(0)
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, False, 0, 0)
+            gl.bindBuffer(gl.ARRAY_BUFFER, uv_buffer)
+            with self._view_factory(coordinates) as data:
+                gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
+            gl.enableVertexAttribArray(1)
+            gl.vertexAttribPointer(1, 2, gl.FLOAT, False, 0, 0)
+            gl.vertexAttribDivisor(1, 1)
+        except Exception:
+            gl.deleteVertexArray(vertex_array)
+            gl.deleteBuffer(uv_buffer)
+            raise
+        finally:
+            gl.bindVertexArray(None)
+        return vertex_array, uv_buffer
 
     def _build_glyph_vertex_array(self, corner_buffer: Any) -> tuple[Any, Any]:
         gl = self.gl
         vertex_array = gl.createVertexArray()
         buffer = gl.createBuffer()
         if vertex_array is None or buffer is None:
+            if vertex_array is not None:
+                gl.deleteVertexArray(vertex_array)
+            if buffer is not None:
+                gl.deleteBuffer(buffer)
             msg = "could not create glyph vertex array"
             raise RuntimeError(msg)
-        gl.bindVertexArray(vertex_array)
-        gl.bindBuffer(gl.ARRAY_BUFFER, corner_buffer)
-        gl.enableVertexAttribArray(0)
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, False, 0, 0)
-        gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-        gl.bufferData(gl.ARRAY_BUFFER, len(self.glyphs) * self.glyphs.itemsize, gl.DYNAMIC_DRAW)
-        gl.enableVertexAttribArray(1)
-        gl.vertexAttribPointer(1, 4, gl.FLOAT, False, 0, 0)
-        gl.vertexAttribDivisor(1, 1)
-        gl.bindVertexArray(None)
+        try:
+            gl.bindVertexArray(vertex_array)
+            gl.bindBuffer(gl.ARRAY_BUFFER, corner_buffer)
+            gl.enableVertexAttribArray(0)
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, False, 0, 0)
+            gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+            gl.bufferData(
+                gl.ARRAY_BUFFER,
+                len(self.glyphs) * self.glyphs.itemsize,
+                gl.DYNAMIC_DRAW,
+            )
+            gl.enableVertexAttribArray(1)
+            gl.vertexAttribPointer(1, 4, gl.FLOAT, False, 0, 0)
+            gl.vertexAttribDivisor(1, 1)
+        except Exception:
+            gl.deleteVertexArray(vertex_array)
+            gl.deleteBuffer(buffer)
+            raise
+        finally:
+            gl.bindVertexArray(None)
         return vertex_array, buffer
 
     def _build_spawn_texture(self) -> Any:
@@ -318,21 +420,31 @@ class Renderer:
         internal_format = gl.RGBA32F if self.capabilities.color_float else gl.RGBA16F
         data_type = gl.FLOAT if self.capabilities.color_float else gl.HALF_FLOAT
         for _ in range(2):
-            position = create_texture(
-                gl,
-                self._particle_texture_size,
-                self._particle_texture_size,
-                TextureOptions(internal_format=internal_format, type=data_type),
-            )
-            velocity = create_texture(
-                gl,
-                self._particle_texture_size,
-                self._particle_texture_size,
-                TextureOptions(internal_format=internal_format, type=data_type),
-            )
+            position: Any = None
+            velocity: Any = None
+            try:
+                position = create_texture(
+                    gl,
+                    self._particle_texture_size,
+                    self._particle_texture_size,
+                    TextureOptions(internal_format=internal_format, type=data_type),
+                )
+                velocity = create_texture(
+                    gl,
+                    self._particle_texture_size,
+                    self._particle_texture_size,
+                    TextureOptions(internal_format=internal_format, type=data_type),
+                )
+                framebuffer = create_framebuffer(gl, [position, velocity])
+            except Exception:
+                if position is not None:
+                    gl.deleteTexture(position)
+                if velocity is not None:
+                    gl.deleteTexture(velocity)
+                raise
             self._position_textures.append(position)
             self._velocity_textures.append(velocity)
-            self._simulation_framebuffers.append(create_framebuffer(gl, [position, velocity]))
+            self._simulation_framebuffers.append(framebuffer)
 
     def resize(self, width: float, height: float) -> None:
         gl = self.gl

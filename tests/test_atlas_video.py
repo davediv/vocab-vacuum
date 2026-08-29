@@ -26,6 +26,10 @@ def test_atlas_bakes_every_character_into_one_mipmapped_texture() -> None:
     assert any(call[0] == "generateMipmap" for call in gl.calls)
     assert pytest.approx(128 / 88) == CELL_EM
 
+    atlas.close()
+    atlas.close()
+    assert len([call for call in gl.calls if call[0] == "deleteTexture"]) == 1
+
 
 def test_atlas_measures_tracking_and_unknown_characters_as_spaces() -> None:
     atlas = GlyphAtlas(FakeGL(), FakeDocument())
@@ -81,3 +85,7 @@ def test_video_texture_reallocates_when_camera_dimensions_change() -> None:
     texture.upload(video)
 
     assert len([call for call in gl.calls if call[0] == "texImage2D"]) == 2
+
+    texture.close()
+    texture.close()
+    assert len([call for call in gl.calls if call[0] == "deleteTexture"]) == 1

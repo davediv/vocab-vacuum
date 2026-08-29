@@ -191,6 +191,51 @@ def test_events_upload_buffers_and_release_persistent_views(
     assert renderer._buffer_views == []
 
 
+def test_close_deletes_every_owned_webgl_resource_once(
+    renderer_bundle: tuple[Renderer, FakeGL, FakeCanvas],
+) -> None:
+    renderer, gl, _canvas = renderer_bundle
+
+    renderer.close()
+    renderer.close()
+
+    assert len([call for call in gl.calls if call[0] == "deleteProgram"]) == 8
+    assert len([call for call in gl.calls if call[0] == "deleteTexture"]) == 11
+    assert len([call for call in gl.calls if call[0] == "deleteFramebuffer"]) == 5
+    assert len([call for call in gl.calls if call[0] == "deleteVertexArray"]) == 4
+    assert len([call for call in gl.calls if call[0] == "deleteBuffer"]) == 4
+
+
+def test_constructor_failure_releases_resources_created_before_shader_error() -> None:
+    gl = FakeGL()
+    gl.link_ok = False
+    canvas = FakeCanvas(gl)
+    context = ContextResult(
+        gl=gl,
+        capabilities=GLCapabilities(
+            color_float=True,
+            color_half_float=True,
+            float_linear=True,
+            renderer="Fake GPU",
+            max_texture_size=4096,
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="failed to link"):
+        Renderer(
+            canvas,
+            context=context,
+            document=FakeDocument(),
+            view_factory=LocalView,
+            array_converter=local_array,
+        )
+
+    assert len([call for call in gl.calls if call[0] == "deleteProgram"]) == 1
+    assert len([call for call in gl.calls if call[0] == "deleteTexture"]) == 2
+    assert len([call for call in gl.calls if call[0] == "deleteVertexArray"]) == 1
+    assert len([call for call in gl.calls if call[0] == "deleteBuffer"]) == 1
+
+
 def test_renderer_preallocates_fixed_word_and_glyph_buffers(
     renderer_bundle: tuple[Renderer, FakeGL, FakeCanvas],
 ) -> None:

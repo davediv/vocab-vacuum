@@ -92,23 +92,36 @@ class Program:
         self._gl = gl
         self.label = label
         vertex = _compile(gl, gl.VERTEX_SHADER, vertex_source, f"{label}.vert")
-        fragment = _compile(gl, gl.FRAGMENT_SHADER, fragment_source, f"{label}.frag")
-        handle = gl.createProgram()
-        if handle is None:
-            msg = f"could not create program {label}"
-            raise RuntimeError(msg)
-        gl.attachShader(handle, vertex)
-        gl.attachShader(handle, fragment)
-        gl.linkProgram(handle)
-        gl.deleteShader(vertex)
-        gl.deleteShader(fragment)
-        if not gl.getProgramParameter(handle, gl.LINK_STATUS):
-            log = str(gl.getProgramInfoLog(handle) or "")
-            gl.deleteProgram(handle)
-            msg = f"{label} failed to link:\n{log}"
-            raise RuntimeError(msg)
+        fragment: Any = None
+        handle: Any = None
+        try:
+            fragment = _compile(gl, gl.FRAGMENT_SHADER, fragment_source, f"{label}.frag")
+            handle = gl.createProgram()
+            if handle is None:
+                msg = f"could not create program {label}"
+                raise RuntimeError(msg)
+            gl.attachShader(handle, vertex)
+            gl.attachShader(handle, fragment)
+            gl.linkProgram(handle)
+            if not gl.getProgramParameter(handle, gl.LINK_STATUS):
+                log = str(gl.getProgramInfoLog(handle) or "")
+                gl.deleteProgram(handle)
+                handle = None
+                msg = f"{label} failed to link:\n{log}"
+                raise RuntimeError(msg)
+        finally:
+            gl.deleteShader(vertex)
+            if fragment is not None:
+                gl.deleteShader(fragment)
         self.handle = handle
         self._locations: dict[str, Any] = {}
+
+    def close(self) -> None:
+        if self.handle is None:
+            return
+        self._gl.deleteProgram(self.handle)
+        self.handle = None
+        self._locations.clear()
 
     def use(self) -> Program:
         self._gl.useProgram(self.handle)
@@ -167,24 +180,29 @@ def create_texture(
     if texture is None:
         msg = "could not create texture"
         raise RuntimeError(msg)
-    texture_filter = opts.filter if opts.filter is not None else gl.NEAREST
-    gl.bindTexture(gl.TEXTURE_2D, texture)
-    gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        opts.internal_format if opts.internal_format is not None else gl.RGBA32F,
-        width,
-        height,
-        0,
-        opts.format if opts.format is not None else gl.RGBA,
-        opts.type if opts.type is not None else gl.FLOAT,
-        opts.data,
-    )
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, texture_filter)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, texture_filter)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-    gl.bindTexture(gl.TEXTURE_2D, None)
+    try:
+        texture_filter = opts.filter if opts.filter is not None else gl.NEAREST
+        gl.bindTexture(gl.TEXTURE_2D, texture)
+        gl.texImage2D(
+            gl.TEXTURE_2D,
+            0,
+            opts.internal_format if opts.internal_format is not None else gl.RGBA32F,
+            width,
+            height,
+            0,
+            opts.format if opts.format is not None else gl.RGBA,
+            opts.type if opts.type is not None else gl.FLOAT,
+            opts.data,
+        )
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, texture_filter)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, texture_filter)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    except Exception:
+        gl.deleteTexture(texture)
+        raise
+    finally:
+        gl.bindTexture(gl.TEXTURE_2D, None)
     return texture
 
 
@@ -193,20 +211,25 @@ def create_framebuffer(gl: Any, attachments: Sequence[Any]) -> Any:
     if framebuffer is None:
         msg = "could not create framebuffer"
         raise RuntimeError(msg)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
-    for index, texture in enumerate(attachments):
-        gl.framebufferTexture2D(
-            gl.FRAMEBUFFER,
-            gl.COLOR_ATTACHMENT0 + index,
-            gl.TEXTURE_2D,
-            texture,
-            0,
-        )
-    status = gl.checkFramebufferStatus(gl.FRAMEBUFFER)
-    if status != gl.FRAMEBUFFER_COMPLETE:
-        msg = f"framebuffer incomplete: 0x{int(status):x}"
-        raise RuntimeError(msg)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, None)
+    try:
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
+        for index, texture in enumerate(attachments):
+            gl.framebufferTexture2D(
+                gl.FRAMEBUFFER,
+                gl.COLOR_ATTACHMENT0 + index,
+                gl.TEXTURE_2D,
+                texture,
+                0,
+            )
+        status = gl.checkFramebufferStatus(gl.FRAMEBUFFER)
+        if status != gl.FRAMEBUFFER_COMPLETE:
+            msg = f"framebuffer incomplete: 0x{int(status):x}"
+            raise RuntimeError(msg)
+    except Exception:
+        gl.deleteFramebuffer(framebuffer)
+        raise
+    finally:
+        gl.bindFramebuffer(gl.FRAMEBUFFER, None)
     return framebuffer
 
 
@@ -216,19 +239,36 @@ class FullscreenTriangle:
         make_view = view_factory or typed_view
         vertex_array = gl.createVertexArray()
         buffer = gl.createBuffer()
-        if vertex_array is None or buffer is None:
-            msg = "could not create fullscreen triangle"
-            raise RuntimeError(msg)
-        gl.bindVertexArray(vertex_array)
-        gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-        vertices = array("f", (-1.0, -1.0, 3.0, -1.0, -1.0, 3.0))
-        with make_view(vertices) as data:
-            gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
-        gl.enableVertexAttribArray(0)
-        gl.vertexAttribPointer(0, 2, gl.FLOAT, False, 0, 0)
-        gl.bindVertexArray(None)
+        try:
+            if vertex_array is None or buffer is None:
+                msg = "could not create fullscreen triangle"
+                raise RuntimeError(msg)
+            gl.bindVertexArray(vertex_array)
+            gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+            vertices = array("f", (-1.0, -1.0, 3.0, -1.0, -1.0, 3.0))
+            with make_view(vertices) as data:
+                gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
+            gl.enableVertexAttribArray(0)
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, False, 0, 0)
+        except Exception:
+            if vertex_array is not None:
+                gl.deleteVertexArray(vertex_array)
+            if buffer is not None:
+                gl.deleteBuffer(buffer)
+            raise
+        finally:
+            gl.bindVertexArray(None)
         self._vertex_array = vertex_array
+        self._buffer = buffer
 
     def draw(self) -> None:
         self._gl.bindVertexArray(self._vertex_array)
         self._gl.drawArrays(self._gl.TRIANGLES, 0, 3)
+
+    def close(self) -> None:
+        if self._vertex_array is not None:
+            self._gl.deleteVertexArray(self._vertex_array)
+            self._vertex_array = None
+        if self._buffer is not None:
+            self._gl.deleteBuffer(self._buffer)
+            self._buffer = None
