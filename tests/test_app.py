@@ -650,6 +650,7 @@ def test_boot_initializes_every_layer_and_custom_deck_query() -> None:
     assert bundle.shell.deck_info == "2 words in 2 categories, from Test Deck (built in)."
     assert bundle.shell.loading_hidden
     assert set(bundle.window.listeners) == {"resize", "orientationchange", "keydown"}
+    assert set(bundle.document.listeners) == {"visibilitychange"}
     assert len(bundle.frames.callbacks) == 1
 
 
@@ -879,6 +880,42 @@ def test_recording_preview_stops_hidden_live_work_until_closed() -> None:
     assert app._frame_handle is not None
 
 
+def test_hidden_page_stops_live_work_and_resumes_without_a_time_gap() -> None:
+    app, bundle = make_app()
+    boot(app)
+
+    bundle.document.hidden = True
+    bundle.document.dispatch("visibilitychange")
+
+    assert bundle.tracker.stops == 1
+    assert not bundle.tracker.running
+    assert app._frame_handle is None
+
+    bundle.document.hidden = False
+    bundle.document.dispatch("visibilitychange")
+
+    assert bundle.tracker.running
+    assert bundle.performance.resumes == [105.0]
+    assert app._frame_handle is not None
+
+
+def test_boot_stays_idle_when_the_page_became_hidden_during_startup() -> None:
+    app, bundle = make_app()
+    bundle.document.hidden = True
+
+    boot(app)
+
+    assert app.running
+    assert bundle.tracker.started == []
+    assert app._frame_handle is None
+
+    bundle.document.hidden = False
+    bundle.document.dispatch("visibilitychange")
+
+    assert bundle.tracker.started == [bundle.video]
+    assert app._frame_handle is not None
+
+
 def test_results_keep_live_work_running_until_an_active_recording_finishes() -> None:
     app, bundle = make_app()
     boot(app)
@@ -1016,6 +1053,7 @@ def test_destroy_cancels_frame_detaches_window_and_closes_every_owned_component(
     assert not app.running
     assert bundle.frames.cancelled == [frame_handle]
     assert all(callbacks == [] for callbacks in bundle.window.listeners.values())
+    assert bundle.document.listeners["visibilitychange"] == []
     assert bundle.tracker.closed
     assert bundle.stopped[-1] is bundle.video
     assert recorder.closed

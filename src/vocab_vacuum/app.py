@@ -33,6 +33,7 @@ MAX_FRAME_SECONDS = 0.05
 WELL_ALPHA_EPSILON = 0.003
 RESULTS_PAUSE_REASON = "results"
 PREVIEW_PAUSE_REASON = "preview"
+HIDDEN_PAUSE_REASON = "hidden"
 
 
 class Phase(IntEnum):
@@ -137,6 +138,7 @@ class App:
         self._frame_handle: Any = None
         self._loop_proxy: Any = None
         self._window_listeners: list[tuple[str, Any]] = []
+        self._document_listeners: list[tuple[str, Any]] = []
         self._live_work_paused = False
         self._pause_reasons: set[str] = set()
         self._layout_callback = self._layout
@@ -184,7 +186,7 @@ class App:
 
         self._request_boot()
 
-    async def boot(self) -> None:  # noqa: PLR0915
+    async def boot(self) -> None:  # noqa: PLR0912, PLR0915
         if self.running or self._booting or self._destroyed:
             return
         self._booting = True
@@ -245,7 +247,8 @@ class App:
             if self.demo_mode:
                 self.shell.toast("Demo mode — scripted hand, no camera.")
             self.running = True
-            self.tracker.start(self.video)
+            if not self._live_work_paused:
+                self.tracker.start(self.video)
             self._schedule_frame()
         except Exception as error:
             await self._cancel_startup_task(tracker_load)
@@ -423,6 +426,16 @@ class App:
         ):
             self._window.addEventListener(event, callback)
             self._window_listeners.append((event, callback))
+        visibility = self._proxies.keep(self._on_visibility_change)
+        self._document.addEventListener("visibilitychange", visibility)
+        self._document_listeners.append(("visibilitychange", visibility))
+        self._on_visibility_change()
+
+    def _on_visibility_change(self, *_args: object) -> None:
+        if bool(self._document.hidden):
+            self._suspend_live_work(HIDDEN_PAUSE_REASON)
+        else:
+            self._resume_live_work(HIDDEN_PAUSE_REASON)
 
     def _schedule_frame(self) -> None:
         if (
@@ -452,7 +465,8 @@ class App:
             RecorderState.COUNTDOWN,
             RecorderState.RECORDING,
         )
-        should_pause = bool(self._pause_reasons) and not recording
+        recording_can_continue = recording and self._pause_reasons <= {RESULTS_PAUSE_REASON}
+        should_pause = bool(self._pause_reasons) and not recording_can_continue
         if should_pause == self._live_work_paused:
             return
         self._live_work_paused = should_pause
@@ -728,6 +742,10 @@ class App:
             self._window.removeEventListener(event, callback)
             self._proxies.discard(callback)
         self._window_listeners.clear()
+        for event, callback in self._document_listeners:
+            self._document.removeEventListener(event, callback)
+            self._proxies.discard(callback)
+        self._document_listeners.clear()
         if self._loop_proxy is not None:
             self._proxies.discard(self._loop_proxy)
             self._loop_proxy = None

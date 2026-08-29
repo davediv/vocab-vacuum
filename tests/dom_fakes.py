@@ -123,6 +123,8 @@ class FakeDocument:
     def __init__(self, identifiers: tuple[str, ...] = ()) -> None:
         self.nodes = {identifier: FakeElement(identifier=identifier) for identifier in identifiers}
         self.created: list[FakeElement] = []
+        self.hidden = False
+        self.listeners: dict[str, list[Any]] = {}
 
     def getElementById(self, identifier: str) -> FakeElement | None:
         return self.nodes.get(identifier)
@@ -134,3 +136,13 @@ class FakeDocument:
 
     def createDocumentFragment(self) -> FakeFragment:
         return FakeFragment()
+
+    def addEventListener(self, event: str, callback: Any) -> None:
+        self.listeners.setdefault(event, []).append(callback)
+
+    def removeEventListener(self, event: str, callback: Any) -> None:
+        self.listeners[event].remove(callback)
+
+    def dispatch(self, event: str) -> None:
+        for callback in list(self.listeners.get(event, [])):
+            callback()
