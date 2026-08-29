@@ -8,7 +8,7 @@ import sys
 from array import array
 from collections.abc import Callable, Coroutine, Mapping
 from functools import lru_cache
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 T = TypeVar("T")
 Callback = Callable[..., Any]
@@ -65,6 +65,31 @@ def js_array(values: object) -> Any:
 
 def asset_url(path: str) -> str:
     return str(bridge().assetUrl(path))
+
+
+async def fetch_json(
+    path: str,
+    *,
+    fetcher: Callable[..., Any] | None = None,
+    object_factory: Callable[[Mapping[str, object]], Any] | None = None,
+    url_resolver: Callable[[str], str] | None = None,
+) -> Mapping[str, object]:
+    """Fetch and convert a JSON object for tutor-supplied word decks."""
+
+    request = fetcher if fetcher is not None else javascript().fetch
+    make_object = object_factory or js_object
+    resolve = url_resolver or asset_url
+    response = await request(resolve(path), make_object({"cache": "no-cache"}))
+    if not bool(response.ok):
+        msg = str(response.status)
+        raise RuntimeError(msg)
+    value = await response.json()
+    converter = getattr(value, "to_py", None)
+    converted = converter() if callable(converter) else value
+    if not isinstance(converted, Mapping):
+        msg = "word deck response must be a JSON object"
+        raise ValueError(msg)
+    return cast(Mapping[str, object], converted)
 
 
 def schedule(coroutine: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
