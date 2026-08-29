@@ -123,6 +123,7 @@ class App:
         self.rejected: list[WordEntry] = []
 
         self.running = False
+        self._destroyed = False
         self._booting = False
         self._boot_task: Any = None
         self.framed = False
@@ -159,6 +160,8 @@ class App:
         self._window.location.reload()
 
     def _request_boot(self) -> None:
+        if self._destroyed:
+            return
         done = getattr(self._boot_task, "done", None)
         if self._booting or (callable(done) and not bool(done())):
             return
@@ -176,7 +179,7 @@ class App:
         self._request_boot()
 
     async def boot(self) -> None:  # noqa: PLR0915
-        if self.running or self._booting:
+        if self.running or self._booting or self._destroyed:
             return
         self._booting = True
         self.shell.hide_explainer()
@@ -234,7 +237,7 @@ class App:
             self.running = True
             self._schedule_frame()
         except Exception as error:
-            self._camera_stopper(self.video)
+            self._close_runtime_resources()
             name = str(getattr(error, "name", ""))
             if name == "NotAllowedError":
                 message = (
@@ -626,21 +629,57 @@ class App:
         )
 
     def destroy(self) -> None:
+        if self._destroyed:
+            return
+        self._destroyed = True
+        self.running = False
+        task = self._boot_task
+        done = getattr(task, "done", None)
+        cancel = getattr(task, "cancel", None)
+        if callable(cancel) and (not callable(done) or not bool(done())):
+            cancel()
+        self._boot_task = None
+        self._close_runtime_resources()
+        for component in (self.results, self.hud, self.shell):
+            self._close_component(component)
+        self._proxies.destroy_all()
+        self._loop_proxy = None
+
+    def _close_runtime_resources(self) -> None:
         self.running = False
         if self._frame_handle is not None:
             self._cancel_frame(self._frame_handle)
             self._frame_handle = None
         for event, callback in self._window_listeners:
             self._window.removeEventListener(event, callback)
+            self._proxies.discard(callback)
         self._window_listeners.clear()
-        self.tracker.close()
-        self._camera_stopper(self.video)
-        for component in (self.recorder, self.renderer, self.results, self.hud, self.shell):
-            close = getattr(component, "close", None)
-            if callable(close):
-                close()
-        self._proxies.destroy_all()
-        self._loop_proxy = None
+        if self._loop_proxy is not None:
+            self._proxies.discard(self._loop_proxy)
+            self._loop_proxy = None
+        self.tracker.on_detect = None
+        self._close_component(self.tracker)
+        try:
+            self._camera_stopper(self.video)
+        except Exception as error:
+            self._console.error(error)
+        if self.framed:
+            self.framed = False
+            self.canvas.classList.toggle("framed", False)
+        self._close_component(self.recorder)
+        self._close_component(self.renderer)
+        self.recorder = None
+        self.renderer = None
+        self.performance.on_low_power = None
+
+    def _close_component(self, component: Any) -> None:
+        close = getattr(component, "close", None)
+        if not callable(close):
+            return
+        try:
+            close()
+        except Exception as error:
+            self._console.error(error)
 
 
 def _clamp(value: float, minimum: float, maximum: float) -> float:

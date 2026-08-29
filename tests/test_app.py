@@ -648,6 +648,25 @@ def test_boot_maps_permission_failure_and_cleans_camera() -> None:
     assert len(bundle.console.errors) == 1
 
 
+def test_boot_failure_closes_resources_created_before_the_error() -> None:
+    app, bundle = make_app()
+
+    async def fail_deck(**_kwargs: Any) -> Deck:
+        raise RuntimeError("bad deck")
+
+    app._deck_loader = fail_deck
+    boot(app)
+
+    assert not app.running
+    assert bundle.shell.fatals == ["bad deck"]
+    assert bundle.recorders[0].closed
+    assert bundle.renderers[0].closed
+    assert bundle.tracker.closed
+    assert bundle.stopped == [bundle.video]
+    assert app.recorder is None
+    assert app.renderer is None
+
+
 def test_round_start_resets_state_and_lays_out_fixed_glyph_regions() -> None:
     app, bundle = make_app()
     boot(app)
@@ -844,3 +863,27 @@ def test_destroy_cancels_frame_detaches_window_and_closes_every_owned_component(
     assert bundle.results.closed
     assert bundle.hud.closed
     assert bundle.shell.closed
+
+
+def test_destroy_cancels_pending_boot_and_prevents_restart() -> None:
+    app, bundle = make_app()
+
+    class PendingBoot:
+        def __init__(self) -> None:
+            self.cancelled = False
+
+        def done(self) -> bool:
+            return False
+
+        def cancel(self) -> None:
+            self.cancelled = True
+
+    pending = PendingBoot()
+    app._boot_task = pending
+
+    app.destroy()
+    app.start()
+
+    assert pending.cancelled
+    assert not app.running
+    assert bundle.renderers == []
