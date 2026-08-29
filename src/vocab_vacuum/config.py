@@ -1,8 +1,8 @@
 """Immutable application tuning values.
 
 All behavior and rendering constants live here so the browser and CPython test
-paths read the same values.  The frozen dataclasses make the TypeScript
-``as const`` contract explicit in Python.
+paths read the same values. Frozen dataclasses make accidental runtime tuning
+mutations impossible.
 """
 
 from __future__ import annotations

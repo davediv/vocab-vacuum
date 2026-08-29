@@ -7,7 +7,7 @@ import pytest
 from vocab_vacuum.filters import OneEuroBank, Rng, RollingMean
 
 
-def test_rng_matches_the_typescript_xorshift_sequence() -> None:
+def test_rng_matches_the_locked_xorshift_sequence() -> None:
     generator = Rng()
     expected = [
         0.7073021531105042,
