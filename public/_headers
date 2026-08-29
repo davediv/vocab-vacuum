@@ -16,10 +16,10 @@
 /models/*
   Cache-Control: public, max-age=2592000
 
-# Python application code and browser entry files have stable names and must
-# revalidate so that each deployment reaches existing clients immediately.
+# The Python wheel URL carries a build-time content hash. Browser entry files
+# keep stable URLs and revalidate so each deployment reaches existing clients.
 /*.whl
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: public, max-age=31536000, immutable
 /loader.js
   Cache-Control: public, max-age=0, must-revalidate
 /styles.css

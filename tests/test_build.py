@@ -149,7 +149,10 @@ def test_build_site_composes_relocatable_static_output(tmp_path: Path) -> None:
     assert output == tmp_path / "dist"
     assert (output / "index.html").read_text(encoding="utf-8") == "<html>site</html>"
     assert (output / "loader.js").is_file()
-    assert (output / "vocab_vacuum-1.0.0-py3-none-any.whl").read_bytes() == b"wheel"
+    wheel_hash = hashlib.sha256(b"wheel").hexdigest()[:12]
+    wheel_name = f"vocab_vacuum-1.0.0-1{wheel_hash}-py3-none-any.whl"
+    assert (output / wheel_name).read_bytes() == b"wheel"
+    assert wheel_name in (output / "loader.js").read_text(encoding="utf-8")
     assert (output / "pyodide" / "pyodide.asm.wasm").is_file()
     assert (output / "pyodide" / "pyodide.asm.mjs").is_file()
     assert (output / "wasm" / "vision_wasm_internal.wasm").is_file()

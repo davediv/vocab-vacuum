@@ -56,13 +56,15 @@ The production build currently contains 19 files and is about 57 MB uncompressed
 MediaPipe WASM variants so the runtime can select the compatible one; a browser loads only the
 variant it needs. The largest individual asset is roughly 11 MB.
 
-`public/_headers` gives the large pinned runtimes a 30-day browser cache while forcing the stable
-application entry files and Python wheel to revalidate on every visit:
+`public/_headers` gives the large pinned runtimes a 30-day browser cache. The Python wheel uses a
+content-hashed URL and an immutable one-year cache; stable application entry files revalidate on
+every visit:
 
 | Paths | Cache policy |
 | --- | --- |
 | `/pyodide/*`, `/vision/*`, `/wasm/*`, `/models/*` | `max-age=2592000` |
-| `/*.whl`, `/loader.js`, `/styles.css`, `/index.html`, `/` | `max-age=0, must-revalidate` |
+| `/*-1<content-hash>-py3-none-any.whl` | `max-age=31536000, immutable` |
+| `/loader.js`, `/styles.css`, `/index.html`, `/` | `max-age=0, must-revalidate` |
 
 The vendored downloads are deliberately ignored by Git. A fresh clone must run a build or the
 `vendor` command before deployment.

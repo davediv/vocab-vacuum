@@ -159,8 +159,9 @@ def build_site(
         shutil.copy2(source_root / "index.html", site / "index.html")
         shutil.copy2(source_root / "src" / "styles.css", site / "styles.css")
         shutil.copy2(source_root / "public" / "_headers", site / "_headers")
-        shutil.copy2(wheel, site / wheel.name)
-        (site / "loader.js").write_text(loader_source(wheel.name), encoding="utf-8")
+        wheel_name = _fingerprinted_wheel_name(wheel)
+        shutil.copy2(wheel, site / wheel_name)
+        (site / "loader.js").write_text(loader_source(wheel_name), encoding="utf-8")
 
         shutil.copytree(assets.pyodide, site / "pyodide")
         shutil.copytree(assets.vision / "wasm", site / "wasm")
@@ -180,6 +181,12 @@ def build_site(
     files = sum(1 for path in destination.rglob("*") if path.is_file())
     print(f"build: {destination} ({files} files, {total / 1_000_000:.1f} MB)")
     return destination
+
+
+def _fingerprinted_wheel_name(wheel: Path) -> str:
+    package, python_tag, abi_tag, platform_tag = wheel.name.rsplit("-", 3)
+    build_tag = f"1{_sha256(wheel)[:12]}"
+    return f"{package}-{build_tag}-{python_tag}-{abi_tag}-{platform_tag}"
 
 
 def _build_wheel(root: Path, output: Path) -> Path:
