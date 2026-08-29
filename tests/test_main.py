@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+from typing import Any
+
+from tests.dom_fakes import FakeDocument, FakeProxy
+from vocab_vacuum.browser import ProxyPool
+from vocab_vacuum.main import CAMERA_UNAVAILABLE, fail, main
+
+
+class FakeMediaDevices:
+    def getUserMedia(self) -> None:
+        return
+
+
+class FakeNavigator:
+    def __init__(self, available: bool = True) -> None:
+        self.mediaDevices = FakeMediaDevices() if available else None
+
+
+class FakeWindow:
+    def __init__(self) -> None:
+        self.listeners: dict[str, list[Any]] = {}
+
+    def addEventListener(self, event: str, callback: Any) -> None:
+        self.listeners.setdefault(event, []).append(callback)
+
+    def removeEventListener(self, event: str, callback: Any) -> None:
+        self.listeners[event].remove(callback)
+
+    def dispatch(self, event: str) -> None:
+        for callback in list(self.listeners.get(event, [])):
+            callback()
+
+
+class FakeConsole:
+    def __init__(self) -> None:
+        self.errors: list[Any] = []
+
+    def error(self, error: Any) -> None:
+        self.errors.append(error)
+
+
+class FakeApp:
+    def __init__(self, *, error: Exception | None = None) -> None:
+        if error is not None:
+            raise error
+        self.presented = 0
+        self.destroyed = 0
+
+    def present(self) -> None:
+        self.presented += 1
+
+    def destroy(self) -> None:
+        self.destroyed += 1
+
+
+def document() -> FakeDocument:
+    result = FakeDocument(("fatal", "fatal-msg", "explainer"))
+    result.nodes["fatal"].hidden = True
+    return result
+
+
+def test_fail_hides_explainer_and_shows_message() -> None:
+    page = document()
+
+    fail("broken", page)
+
+    assert page.nodes["explainer"].hidden
+    assert page.nodes["fatal-msg"].textContent == "broken"
+    assert not page.nodes["fatal"].hidden
+
+
+def test_main_rejects_browsers_without_camera_api() -> None:
+    page = document()
+
+    runtime = main(
+        navigator=FakeNavigator(False),
+        document=page,
+        window=FakeWindow(),
+        console=FakeConsole(),
+        app_factory=FakeApp,  # type: ignore[arg-type]
+        proxy_pool=ProxyPool(FakeProxy),
+    )
+
+    assert runtime is None
+    assert page.nodes["fatal-msg"].textContent == CAMERA_UNAVAILABLE
+
+
+def test_main_presents_app_and_pagehide_destroys_it_once() -> None:
+    page = document()
+    window = FakeWindow()
+    app = FakeApp()
+
+    runtime = main(
+        navigator=FakeNavigator(),
+        document=page,
+        window=window,
+        console=FakeConsole(),
+        app_factory=lambda: app,  # type: ignore[arg-type, return-value]
+        proxy_pool=ProxyPool(FakeProxy),
+    )
+
+    assert runtime is not None
+    assert app.presented == 1
+    window.dispatch("pagehide")
+    runtime.close()
+    assert app.destroyed == 1
+    assert window.listeners["pagehide"] == []
+
+
+def test_main_surfaces_constructor_errors_without_escaping() -> None:
+    page = document()
+    console = FakeConsole()
+
+    runtime = main(
+        navigator=FakeNavigator(),
+        document=page,
+        window=FakeWindow(),
+        console=console,
+        app_factory=lambda: FakeApp(error=RuntimeError("bad gpu")),  # type: ignore[arg-type, return-value]
+        proxy_pool=ProxyPool(FakeProxy),
+    )
+
+    assert runtime is None
+    assert page.nodes["fatal-msg"].textContent == "bad gpu"
+    assert len(console.errors) == 1
