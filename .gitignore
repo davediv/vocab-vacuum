@@ -1,0 +1,9 @@
+node_modules
+dist
+.DS_Store
+.wrangler
+
+# Vendored at install time by scripts/vendor-assets.mjs — 11 MB of wasm and a
+# 7 MB model do not belong in git.
+public/wasm
+public/models

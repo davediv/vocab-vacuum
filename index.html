@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#0B0F1A" />
+    <meta
+      name="description"
+      content="Open your palm and English words fall toward it. Close your fist and swallow them."
+    />
+    <title>Vocab Vacuum</title>
+    <!-- Inline so there is no second request, and no 404 in the console for a
+         file nobody remembered to add. -->
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230B0F1A'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23FFC531' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%230B0F1A'/%3E%3Ccircle cx='27' cy='7' r='2.5' fill='%233FD68C'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <!-- Source only. Never displayed: the frame reaches the screen as a GL
+         texture, because the lens distortion has to sample it. -->
+    <video id="cam" playsinline muted autoplay></video>
+    <canvas id="gl"></canvas>
+
+    <div id="ui">
+      <div id="play">
+        <header id="topbar">
+          <div class="timer">
+            <span class="timer-value" id="timer-value">30s</span>
+            <div class="timer-track"><div id="timer-fill"></div></div>
+          </div>
+          <button id="record-btn" class="icon-btn" type="button" aria-label="Record a clip">
+            <span class="rec-dot"></span>
+          </button>
+          <button id="settings-btn" class="icon-btn" type="button" aria-label="Settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22">
+              <path
+                fill="currentColor"
+                d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm9.4 4a7.5 7.5 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2l-.4-2.6h-4l-.4 2.6c-.7.3-1.4.7-2 1.2l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1c.6.5 1.3.9 2 1.2l.4 2.6h4l.4-2.6c.7-.3 1.4-.7 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"
+              />
+            </svg>
+          </button>
+        </header>
+
+        <!-- The counter is the largest element on screen, by a wide margin. -->
+        <div id="scoreboard">
+          <div id="score" class="score">0</div>
+          <div class="score-track">
+            <div id="score-fill"></div>
+            <div id="ghost" class="ghost" hidden></div>
+          </div>
+          <div id="ghost-label" class="ghost-label">NO BEST YET</div>
+        </div>
+
+        <div id="prompt">
+          Suck up only the <b id="target-label">FOOD</b> words
+        </div>
+
+        <div class="spacer"></div>
+        <div id="hint" class="hint"></div>
+      </div>
+
+      <div id="empty-state" class="center-note" hidden>
+        <div class="hand-wave">✋</div>
+        <div class="note-title">Show me your hand</div>
+        <div class="note-sub">Open palm, facing the camera</div>
+      </div>
+
+      <div id="ready" class="ready" hidden><span id="ready-num">3</span></div>
+    </div>
+
+    <!-- Shown BEFORE the browser's own permission prompt, so nobody is asked to
+         grant a camera by a black screen. -->
+    <section id="explainer" class="sheet">
+      <div class="sheet-inner">
+        <h1 class="sheet-title">Vocab&nbsp;Vacuum</h1>
+        <p class="sheet-lead">
+          English words are floating in your room. Open your palm and they fall toward it. Close
+          your fist and swallow them — but only the ones in the category.
+        </p>
+        <ul class="sheet-list">
+          <li><b>Camera</b> — to see your hand. The video never leaves this device.</li>
+          <li><b>No account, no upload, no internet needed</b> once the page has loaded.</li>
+        </ul>
+        <button id="start-btn" class="primary-btn" type="button">Nyalakan kamera</button>
+        <p class="sheet-foot" id="explainer-foot"></p>
+      </div>
+    </section>
+
+    <section id="loading" class="sheet" hidden>
+      <div class="sheet-inner">
+        <div class="spinner"></div>
+        <p class="sheet-lead" id="loading-msg">Waking up&hellip;</p>
+      </div>
+    </section>
+
+    <section id="fatal" class="sheet" hidden>
+      <div class="sheet-inner">
+        <h1 class="sheet-title">Stuck</h1>
+        <p class="sheet-lead" id="fatal-msg"></p>
+        <button id="fatal-retry" class="primary-btn" type="button">Try again</button>
+      </div>
+    </section>
+
+    <!-- The study screen. The replay buttons sit below the whole word list on
+         purpose: this is the part of the app that teaches anything. -->
+    <section id="results" class="sheet results" hidden>
+      <div class="results-scroll" id="results-scroll">
+        <div class="results-inner">
+          <div id="results-score" class="results-score">0</div>
+          <h2 id="results-headline" class="results-headline">Words collected</h2>
+          <p id="results-sub" class="results-sub"></p>
+
+          <h3 class="results-section">What you vacuumed up</h3>
+          <ul id="results-list" class="word-list"></ul>
+
+          <div id="results-missed" hidden>
+            <h3 class="results-section muted">Bounced off — not this category</h3>
+            <ul id="results-missed-list" class="word-list muted"></ul>
+          </div>
+
+          <p id="results-foot" class="results-foot"></p>
+
+          <div class="results-actions">
+            <button id="results-replay" class="primary-btn" type="button">Same category again</button>
+            <button id="results-next" class="ghost-btn" type="button">Different category</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside id="settings" class="drawer" hidden>
+      <div class="drawer-inner">
+        <div class="drawer-head">
+          <h2>Settings</h2>
+          <button id="settings-close" class="icon-btn" type="button" aria-label="Close">✕</button>
+        </div>
+
+        <label class="row">
+          <span>Mirror the camera</span>
+          <input id="opt-mirror" type="checkbox" checked />
+        </label>
+
+        <label class="row">
+          <span>Low power mode</span>
+          <input id="opt-lowpower" type="checkbox" />
+        </label>
+        <p class="row-note">Fewer particles, cheaper bloom, 30&nbsp;fps cap.</p>
+
+        <label class="row column">
+          <span>Effect intensity <b id="intensity-value">100%</b></span>
+          <input id="opt-intensity" type="range" min="40" max="150" value="100" step="5" />
+        </label>
+
+        <div class="drawer-foot">
+          <p id="deck-info"></p>
+          <p class="dim">Press <kbd>d</kbd> for the performance readout.</p>
+        </div>
+      </div>
+    </aside>
+
+    <div id="countdown" class="countdown" hidden><span id="countdown-num">3</span></div>
+
+    <section id="preview" class="sheet" hidden>
+      <div class="sheet-inner">
+        <h2 class="sheet-title small">Your clip</h2>
+        <video id="preview-video" class="preview-video" playsinline controls loop></video>
+        <div class="preview-actions">
+          <button id="preview-share" class="primary-btn" type="button">Share</button>
+          <a id="preview-download" class="ghost-btn" download="vocab-vacuum.webm">Download</a>
+          <button id="preview-close" class="ghost-btn" type="button">Close</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="toast" class="toast" hidden></div>
+    <pre id="hud" class="hud" hidden></pre>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
