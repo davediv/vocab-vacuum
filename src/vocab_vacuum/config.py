@@ -127,7 +127,6 @@ class PerformanceConfig:
 @dataclass(frozen=True)
 class EffectsConfig:
     particle_tex: int = 96
-    particle_tex_low: int = 64
     bloom_divisor: int = 4
     bloom_divisor_low: int = 8
     pop_life: float = 0.42
@@ -154,15 +153,6 @@ class RecordConfig:
 
 
 @dataclass(frozen=True)
-class ColorConfig:
-    base: str = "#0B0F1A"
-    green: str = "#3FD68C"
-    yellow: str = "#FFC531"
-    magenta: str = "#FF3D7F"
-    text: str = "#F2F4F0"
-
-
-@dataclass(frozen=True)
 class RgbConfig:
     green: tuple[float, float, float] = (0.25, 0.84, 0.55)
     yellow: tuple[float, float, float] = (1.0, 0.77, 0.19)
@@ -181,6 +171,5 @@ ROUND: Final = RoundConfig()
 PERF: Final = PerformanceConfig()
 FX: Final = EffectsConfig()
 RECORD: Final = RecordConfig()
-COLORS: Final = ColorConfig()
 RGB: Final = RgbConfig()
 STORAGE_KEY: Final = "vocab-vacuum.v1"
