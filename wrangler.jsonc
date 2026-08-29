@@ -1,5 +1,4 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
   "name": "vocab-vacuum",
   "compatibility_date": "2025-04-01",
 
@@ -7,10 +6,8 @@
   // all, because the app is a static build that runs entirely in the browser.
   //
   // That is not just tidiness. Static asset requests on Workers are free and
-  // unlimited and do not count as Worker invocations, so the 42 MB this app
-  // ships — 34 MB of MediaPipe wasm and a 7.5 MB hand model — costs nothing to
-  // serve and cannot burn through a free-tier request budget. Adding even a
-  // trivial Worker script in front would put every request back on that meter.
+  // unlimited and do not count as Worker invocations. Adding even a trivial
+  // Worker script in front would put every request back on that meter.
   "assets": {
     "directory": "./dist",
 
