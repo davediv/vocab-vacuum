@@ -45,6 +45,7 @@ class Tracker:
         self.detect_ms = 0.0
         self.detect_hz = 0.0
         self.running = False
+        self.low_power = False
         self.on_detect: Callable[[float], None] | None = None
         self.demo: DemoHand | None = None
 
@@ -58,6 +59,8 @@ class Tracker:
         self._landmarker: Any = None
         self._video: Any = None
         self._last_timestamp = -1.0
+        self._next_detection_ms = -1.0
+        self._detection_interval_ms = 0.0
         self._video_frame_handle = 0
         self._poll_timer: Any = None
         self._last_polled_time = -1.0
@@ -106,6 +109,13 @@ class Tracker:
 
     def set_video_aspect(self, aspect: float) -> None:
         self.hand.set_aspect(aspect)
+
+    def set_low_power(self, enabled: bool) -> None:
+        if enabled == self.low_power:
+            return
+        self.low_power = enabled
+        self._detection_interval_ms = 1000.0 / TRACKING.low_power_fps if enabled else 0.0
+        self._next_detection_ms = -1.0
 
     def start(self, video: Any) -> None:
         if self.running:
@@ -171,13 +181,18 @@ class Tracker:
         video = self._video
         if video is None or int(video.videoWidth) == 0:
             return
-        if self.demo is not None:
-            self._detect_demo()
-            return
-        if self._landmarker is None:
+        demo = self.demo
+        if demo is None and self._landmarker is None:
             return
 
         now = self._clock()
+        if self._next_detection_ms >= 0.0 and now < self._next_detection_ms:
+            return
+        self._next_detection_ms = now + self._detection_interval_ms
+        if demo is not None:
+            self._detect_demo(demo, now)
+            return
+
         timestamp = self._last_timestamp + 1.0 if now <= self._last_timestamp else now
         self._last_timestamp = timestamp
 
@@ -197,11 +212,7 @@ class Tracker:
         if self.on_detect is not None:
             self.on_detect(now)
 
-    def _detect_demo(self) -> None:
-        demo = self.demo
-        if demo is None:
-            return
-        now = self._clock()
+    def _detect_demo(self, demo: DemoHand, now: float) -> None:
         demo.update(now)
         self.detect_ms = 0.0
 

@@ -43,6 +43,7 @@ class LandmarkIndices:
 @dataclass(frozen=True)
 class TrackingConfig:
     num_hands: int = 1
+    low_power_fps: int = 15
     min_hand_detection_confidence: float = 0.5
     min_hand_presence_confidence: float = 0.5
     min_tracking_confidence: float = 0.5

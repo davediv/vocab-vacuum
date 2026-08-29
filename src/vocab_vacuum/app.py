@@ -313,6 +313,7 @@ class App:
 
     def _auto_low_power(self) -> None:
         self.shell.set_low_power_toggle(True)
+        self.tracker.set_low_power(True)
         self.renderer.set_low_power(True)
         self._apply_canvas_size()
         self.shell.toast("Phone was working too hard — dropped to low power mode.", True)
@@ -322,6 +323,7 @@ class App:
             return
         self.renderer.intensity = settings.intensity / 100.0
         self.renderer.mirror = settings.mirror
+        self.tracker.set_low_power(settings.low_power)
         if settings.low_power != self.performance.low_power:
             self.performance.set_low_power(settings.low_power)
             self.renderer.set_low_power(settings.low_power)

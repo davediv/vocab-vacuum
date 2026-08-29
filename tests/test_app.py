@@ -275,6 +275,8 @@ class FakeTracker:
         self.detect_ms = 3.0
         self.detect_hz = 30.0
         self.aspects: list[float] = []
+        self.low_power = False
+        self.power_modes: list[bool] = []
         self.loaded: list[str] = []
         self.started: list[Any] = []
         self.stops = 0
@@ -284,6 +286,10 @@ class FakeTracker:
 
     def set_video_aspect(self, aspect: float) -> None:
         self.aspects.append(aspect)
+
+    def set_low_power(self, enabled: bool) -> None:
+        self.low_power = enabled
+        self.power_modes.append(enabled)
 
     async def load(self, progress: Any) -> None:
         progress("Loading hand model")
@@ -641,6 +647,7 @@ def test_boot_initializes_every_layer_and_custom_deck_query() -> None:
     assert bundle.tracker.aspects == [4 / 3]
     assert bundle.tracker.loaded == ["loaded"]
     assert bundle.tracker.started == [bundle.video]
+    assert bundle.tracker.power_modes == [False]
     assert renderer.warmed == 1
     assert renderer.respawns == 1
     assert recorder.set_framing == app._set_framing
@@ -997,6 +1004,7 @@ def test_canvas_sizing_keyboard_and_low_power_governor_paths() -> None:
 
     bundle.performance.on_low_power()
     assert bundle.shell.low_power_toggles[-1]
+    assert bundle.tracker.low_power
     assert renderer.low_power[-1]
     assert bundle.shell.toasts[-1][1]
 

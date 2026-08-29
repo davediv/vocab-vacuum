@@ -233,6 +233,27 @@ def test_demo_detection_and_rate_counter_use_the_same_callback_path() -> None:
     assert tracker.detect_hz == pytest.approx(2000 / 600)
 
 
+def test_low_power_caps_detection_rate_without_delaying_the_first_frame() -> None:
+    landmarker = FakeLandmarker(
+        [SimpleNamespace(landmarks=[make_hand()]), SimpleNamespace(landmarks=[make_hand()])]
+    )
+    tracker = Tracker(clock=SequenceClock([100.0, 101.0, 105.0, 120.0, 167.0, 168.0, 170.0]))
+    tracker._landmarker = landmarker
+    tracker._video = FakeVideo()
+    tracker.set_low_power(True)
+
+    tracker._detect()
+    tracker._detect()
+    tracker._detect()
+
+    assert tracker.low_power
+    assert landmarker.timestamps == [100.0, 167.0]
+
+    tracker.set_low_power(False)
+    assert tracker._next_detection_ms == -1.0
+    assert not tracker.low_power
+
+
 def test_close_stops_landmarker_and_destroys_callbacks() -> None:
     pool = ProxyPool(FakeProxy)
     landmarker = FakeLandmarker([])
