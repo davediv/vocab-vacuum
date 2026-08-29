@@ -98,13 +98,15 @@ def test_empty_frame_runs_only_unconditional_passes(
     renderer_bundle: tuple[Renderer, FakeGL, FakeCanvas],
 ) -> None:
     renderer, gl, _canvas = renderer_bundle
+    simulation_source = renderer._ping_pong
 
     renderer.frame(1 / 60, 2.0)
 
-    assert renderer.draw_calls == 6
+    assert renderer.draw_calls == 5
+    assert renderer._ping_pong == simulation_source
     assert renderer.glyphs_drawn == 0
     assert renderer.particles_drawn == 0
-    assert len([call for call in gl.calls if call[0] == "drawArrays"]) == 6
+    assert len([call for call in gl.calls if call[0] == "drawArrays"]) == 5
     assert not [call for call in gl.calls if call[0] == "drawArraysInstanced"]
 
 

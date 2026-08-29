@@ -601,7 +601,8 @@ class Renderer:
         self.view.update(dt_seconds)
         self._age_pops(dt_seconds)
         self._upload_state()
-        self._simulate(dt_seconds)
+        if self.well.alpha >= PARTICLE_ALPHA_MIN:
+            self._simulate(dt_seconds)
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, self._scene_framebuffer)
         gl.viewport(0, 0, self._buffer_width, self._buffer_height)
