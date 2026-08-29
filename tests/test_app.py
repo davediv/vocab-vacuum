@@ -592,6 +592,16 @@ def test_present_explains_privacy_and_retry_reloads() -> None:
     assert bundle.window.location.reloads == 1
 
 
+def test_explicit_start_schedules_boot_once() -> None:
+    app, bundle = make_app()
+
+    app.start()
+    app.start()
+
+    assert app.running
+    assert len(bundle.renderers) == 1
+
+
 def test_boot_initializes_every_layer_and_custom_deck_query() -> None:
     app, bundle = make_app(search="?words=class-b.json")
 

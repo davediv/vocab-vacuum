@@ -166,9 +166,14 @@ class App:
 
     def present(self) -> None:
         if self.demo_mode:
-            self._request_boot()
+            self.start()
             return
         self.shell.show_explainer("Everything runs on this device. Nothing is uploaded, ever.")
+
+    def start(self) -> None:
+        """Schedule startup once; used by both the Python UI and deferred loader."""
+
+        self._request_boot()
 
     async def boot(self) -> None:  # noqa: PLR0915
         if self.running or self._booting:

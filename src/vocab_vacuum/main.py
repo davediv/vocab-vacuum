@@ -48,6 +48,7 @@ def main(
     console: Any = None,
     app_factory: Callable[[], App] = App,
     proxy_pool: ProxyPool | None = None,
+    auto_start: bool = False,
 ) -> MainRuntime | None:
     """Start the game once browser camera prerequisites have been verified."""
 
@@ -70,6 +71,8 @@ def main(
     try:
         app = app_factory()
         app.present()
+        if auto_start:
+            app.start()
         _runtime = MainRuntime(
             app,
             browser_window,

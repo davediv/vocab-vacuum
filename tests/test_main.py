@@ -45,10 +45,14 @@ class FakeApp:
         if error is not None:
             raise error
         self.presented = 0
+        self.started = 0
         self.destroyed = 0
 
     def present(self) -> None:
         self.presented += 1
+
+    def start(self) -> None:
+        self.started += 1
 
     def destroy(self) -> None:
         self.destroyed += 1
@@ -106,6 +110,25 @@ def test_main_presents_app_and_pagehide_destroys_it_once() -> None:
     runtime.close()
     assert app.destroyed == 1
     assert window.listeners["pagehide"] == []
+
+
+def test_main_can_autostart_after_loader_consumes_first_click() -> None:
+    app = FakeApp()
+
+    runtime = main(
+        navigator=FakeNavigator(),
+        document=document(),
+        window=FakeWindow(),
+        console=FakeConsole(),
+        app_factory=lambda: app,  # type: ignore[arg-type, return-value]
+        proxy_pool=ProxyPool(FakeProxy),
+        auto_start=True,
+    )
+
+    assert runtime is not None
+    assert app.presented == 1
+    assert app.started == 1
+    runtime.close()
 
 
 def test_main_surfaces_constructor_errors_without_escaping() -> None:
