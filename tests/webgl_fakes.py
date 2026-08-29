@@ -37,6 +37,18 @@ class FakeGL:
     STATIC_DRAW = 41
     TRIANGLES = 42
     UNPACK_FLIP_Y_WEBGL = 43
+    COLOR_ATTACHMENT1 = 31
+    BACK = 32
+    RGBA16F = 44
+    HALF_FLOAT = 45
+    DYNAMIC_DRAW = 46
+    DEPTH_TEST = 47
+    CULL_FACE = 48
+    BLEND = 49
+    ONE = 50
+    ONE_MINUS_SRC_ALPHA = 51
+    TRIANGLE_STRIP = 52
+    COLOR_BUFFER_BIT = 53
 
     def __init__(self) -> None:
         self.calls: list[tuple[Any, ...]] = []
@@ -175,14 +187,56 @@ class FakeGL:
     def bufferData(self, *args: Any) -> None:
         self.calls.append(("bufferData", *args))
 
+    def bufferSubData(self, *args: Any) -> None:
+        self.calls.append(("bufferSubData", *args))
+
     def enableVertexAttribArray(self, *args: Any) -> None:
         self.calls.append(("enableVertexAttribArray", *args))
 
     def vertexAttribPointer(self, *args: Any) -> None:
         self.calls.append(("vertexAttribPointer", *args))
 
+    def vertexAttribDivisor(self, *args: Any) -> None:
+        self.calls.append(("vertexAttribDivisor", *args))
+
     def drawArrays(self, *args: Any) -> None:
         self.calls.append(("drawArrays", *args))
+
+    def drawArraysInstanced(self, *args: Any) -> None:
+        self.calls.append(("drawArraysInstanced", *args))
+
+    def disable(self, *args: Any) -> None:
+        self.calls.append(("disable", *args))
+
+    def enable(self, *args: Any) -> None:
+        self.calls.append(("enable", *args))
+
+    def clearColor(self, *args: Any) -> None:
+        self.calls.append(("clearColor", *args))
+
+    def deleteTexture(self, *args: Any) -> None:
+        self.calls.append(("deleteTexture", *args))
+
+    def deleteFramebuffer(self, *args: Any) -> None:
+        self.calls.append(("deleteFramebuffer", *args))
+
+    def drawBuffers(self, *args: Any) -> None:
+        self.calls.append(("drawBuffers", *args))
+
+    def viewport(self, *args: Any) -> None:
+        self.calls.append(("viewport", *args))
+
+    def clear(self, *args: Any) -> None:
+        self.calls.append(("clear", *args))
+
+    def blendFunc(self, *args: Any) -> None:
+        self.calls.append(("blendFunc", *args))
+
+    def uniform4fv(self, *args: Any) -> None:
+        self.calls.append(("uniform4fv", *args))
+
+    def finish(self) -> None:
+        self.calls.append(("finish",))
 
 
 class FakeCanvasContext:

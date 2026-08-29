@@ -57,6 +57,12 @@ def js_object(values: Mapping[str, object]) -> Any:
     return _ffi().to_js(values, dict_converter=js.Object.fromEntries)
 
 
+def js_array(values: object) -> Any:
+    """Convert a Python sequence into a native JavaScript array."""
+
+    return _ffi().to_js(values)
+
+
 def asset_url(path: str) -> str:
     return str(bridge().assetUrl(path))
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from array import array
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -211,8 +211,9 @@ def create_framebuffer(gl: Any, attachments: Sequence[Any]) -> Any:
 
 
 class FullscreenTriangle:
-    def __init__(self, gl: Any) -> None:
+    def __init__(self, gl: Any, view_factory: Callable[[Any], Any] | None = None) -> None:
         self._gl = gl
+        make_view = view_factory or typed_view
         vertex_array = gl.createVertexArray()
         buffer = gl.createBuffer()
         if vertex_array is None or buffer is None:
@@ -221,7 +222,7 @@ class FullscreenTriangle:
         gl.bindVertexArray(vertex_array)
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
         vertices = array("f", (-1.0, -1.0, 3.0, -1.0, -1.0, 3.0))
-        with typed_view(vertices) as data:
+        with make_view(vertices) as data:
             gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
         gl.enableVertexAttribArray(0)
         gl.vertexAttribPointer(0, 2, gl.FLOAT, False, 0, 0)
