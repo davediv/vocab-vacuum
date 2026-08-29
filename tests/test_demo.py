@@ -102,6 +102,8 @@ def test_demo_stream_paints_immediately_and_on_a_thirty_hz_timer() -> None:
     document = FakeDocument()
     callbacks: list[Any] = []
     delays: list[float] = []
+    cleared: list[int] = []
+    proxies = ProxyPool(FakeProxy)
 
     def set_interval(callback: Any, delay: float) -> int:
         callbacks.append(callback)
@@ -111,10 +113,11 @@ def test_demo_stream_paints_immediately_and_on_a_thirty_hz_timer() -> None:
     stream = create_demo_stream(
         document=document,
         set_interval=set_interval,
-        proxy_pool=ProxyPool(FakeProxy),
+        clear_interval=cleared.append,
+        proxy_pool=proxies,
     )
 
-    assert stream is document.canvas.stream
+    assert stream.stream is document.canvas.stream
     assert (document.canvas.width, document.canvas.height) == (640, 480)
     assert document.canvas.capture_fps == 30
     assert document.canvas.context.text[-1][0] == "demo mode — no camera"
@@ -122,3 +125,8 @@ def test_demo_stream_paints_immediately_and_on_a_thirty_hz_timer() -> None:
     before = len(document.canvas.context.rectangles)
     callbacks[0]()
     assert len(document.canvas.context.rectangles) > before
+
+    stream.close()
+    stream.close()
+    assert cleared == [1]
+    assert len(proxies) == 0

@@ -26,7 +26,31 @@ FINGER_DIRECTION: tuple[tuple[float, float], ...] = (
 FINGER_BASE = (LM.index_mcp, LM.middle_mcp, LM.ring_mcp, LM.pinky_mcp)
 DEMO_NOTE = f"fist range {FIST.open_dist} - {FIST.closed_dist} hand-widths"
 
-_STREAM_PROXIES = ProxyPool()
+
+class DemoStream:
+    """Own the canvas stream's painting timer and callback proxy."""
+
+    def __init__(
+        self,
+        stream: Any,
+        timer: Any,
+        callback: Any,
+        clear_interval: Any,
+        proxy_pool: ProxyPool,
+    ) -> None:
+        self.stream = stream
+        self._timer = timer
+        self._callback = callback
+        self._clear_interval = clear_interval
+        self._proxies = proxy_pool
+        self._closed = False
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        self._clear_interval(self._timer)
+        self._proxies.discard(self._callback)
 
 
 class DemoHand:
@@ -91,19 +115,22 @@ def create_demo_stream(
     *,
     document: Any = None,
     set_interval: Any = None,
+    clear_interval: Any = None,
     proxy_pool: ProxyPool | None = None,
-) -> Any:
+) -> DemoStream:
     """Create the animated canvas stream that stands in for a webcam."""
 
-    if document is None or set_interval is None:
+    if document is None or set_interval is None or clear_interval is None:
         js = javascript()
         if document is None:
             document = js.document
         if set_interval is None:
             set_interval = js.setInterval
+        if clear_interval is None:
+            clear_interval = js.clearInterval
     browser_document = document
     interval = set_interval
-    proxies = proxy_pool if proxy_pool is not None else _STREAM_PROXIES
+    proxies = proxy_pool if proxy_pool is not None else ProxyPool()
 
     canvas = browser_document.createElement("canvas")
     canvas.width = 640
@@ -132,8 +159,10 @@ def create_demo_stream(
         context.fillText("demo mode — no camera", 24, 44)
 
     paint()
-    interval(proxies.keep(paint), 1000 / 30)
-    return canvas.captureStream(30)
+    stream = canvas.captureStream(30)
+    callback = proxies.keep(paint)
+    timer = interval(callback, 1000 / 30)
+    return DemoStream(stream, timer, callback, clear_interval, proxies)
 
 
 def _lerp(start: float, end: float, value: float) -> float:

@@ -106,6 +106,7 @@ class App:
         self._playback_starter = playback_starter
         self._camera_stopper = camera_stopper
         self._demo_stream_factory = demo_stream_factory
+        self._demo_stream_handle: Any = None
         self._json_fetcher = json_fetcher
 
         self.renderer: Any = None
@@ -269,7 +270,9 @@ class App:
         await future
 
     async def _start_demo_video(self) -> None:
-        self.video.srcObject = self._demo_stream_factory()
+        source = self._demo_stream_factory()
+        self._demo_stream_handle = source if callable(getattr(source, "close", None)) else None
+        self.video.srcObject = getattr(source, "stream", source)
         self.video.playsInline = True
         self.video.muted = True
         await self._playback_starter(self.video)
@@ -659,6 +662,8 @@ class App:
             self._loop_proxy = None
         self.tracker.on_detect = None
         self._close_component(self.tracker)
+        self._close_component(self._demo_stream_handle)
+        self._demo_stream_handle = None
         try:
             self._camera_stopper(self.video)
         except Exception as error:

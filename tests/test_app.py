@@ -439,6 +439,15 @@ class FakeRecorder:
         self.closed = True
 
 
+class FakeDemoStream:
+    def __init__(self) -> None:
+        self.stream = "demo-stream"
+        self.closed = False
+
+    def close(self) -> None:
+        self.closed = True
+
+
 class FakeLoader:
     def __init__(self, deck: Deck) -> None:
         self.deck = deck
@@ -495,6 +504,7 @@ def make_app(
     renderers: list[FakeRenderer] = []
     recorders: list[FakeRecorder] = []
     stopped: list[Any] = []
+    demo_stream = FakeDemoStream()
 
     async def camera_starter(_video: Any) -> Any:
         if camera_error is not None:
@@ -547,7 +557,7 @@ def make_app(
         camera_starter=camera_starter,
         playback_starter=playback,
         camera_stopper=stopped.append,
-        demo_stream_factory=lambda: "demo-stream",
+        demo_stream_factory=lambda: demo_stream,
         json_fetcher=json_fetch,
     )
     bundle = Bundle(
@@ -570,6 +580,7 @@ def make_app(
         renderers=renderers,
         recorders=recorders,
         stopped=stopped,
+        demo_stream=demo_stream,
     )
     return app, bundle
 
@@ -635,6 +646,9 @@ def test_demo_present_boots_without_camera_and_attaches_scripted_stream() -> Non
     assert bundle.video.muted
     assert bundle.tracker.demo is not None
     assert bundle.shell.toasts[-1] == ("Demo mode — scripted hand, no camera.", False)
+
+    app.destroy()
+    assert bundle.demo_stream.closed
 
 
 def test_boot_maps_permission_failure_and_cleans_camera() -> None:
