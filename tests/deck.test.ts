@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import bundled from '../src/content/categories.json';
+import bundled from '../src/vocab_vacuum/categories.json';
 import { Deck, parse, type Category } from '../src/content/deck';
 import { Rng } from '../src/filters';
 

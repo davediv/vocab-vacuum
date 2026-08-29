@@ -1,7 +1,7 @@
 {
   "name": "Kampung Inggris core deck",
   "version": 1,
-  "note": "Swap this file to change every word in the app. See README.md, 'Swapping in your own word list'. Keep words to 14 letters or fewer — that is what the sprite layout is built for.",
+  "note": "Swap this deck to change every word in the app. See README.md, 'Swapping in your own word list'. Keep words to 14 letters or fewer — that is what the sprite layout is built for.",
   "categories": [
     {
       "id": "food",

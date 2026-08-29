@@ -1,5 +1,5 @@
 import type { Rng } from '../filters';
-import bundled from './categories.json';
+import bundled from '../vocab_vacuum/categories.json';
 
 export interface WordEntry {
   readonly word: string;
