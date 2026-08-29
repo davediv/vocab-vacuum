@@ -6,7 +6,7 @@ import math
 from typing import Any
 
 from .browser import ProxyPool, javascript
-from .config import FIST, LM
+from .config import LM
 from .landmarks import RawPoint
 
 MCP: tuple[tuple[float, float], ...] = (
@@ -24,7 +24,6 @@ FINGER_DIRECTION: tuple[tuple[float, float], ...] = (
 )
 
 FINGER_BASE = (LM.index_mcp, LM.middle_mcp, LM.ring_mcp, LM.pinky_mcp)
-DEMO_NOTE = f"fist range {FIST.open_dist} - {FIST.closed_dist} hand-widths"
 
 
 class DemoStream:
